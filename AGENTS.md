@@ -8,7 +8,8 @@ Personal plugin marketplace for Claude Code and Codex; the skills also install w
 claude plugin validate .                 # manifests and catalog; "no version" warnings are expected
 claude plugin test plugins/work          # hook tests (nudge)
 claude plugin test plugins/slash-menu
-shellcheck plugins/*/skills/*/scripts/*.sh
+shellcheck plugins/*/skills/*/scripts/*.sh plugins/work/hooks/*.sh plugins/work/tests/*.sh
+plugins/work/tests/backends.sh           # scripted launch, replace and close per backend; needs the scratch setup below
 npx skills@latest add . --list           # skills discovery as npx skills sees it
 ```
 
@@ -24,3 +25,6 @@ npx skills@latest add . --list           # skills discovery as npx skills sees i
 - Codex auto-loads `hooks/hooks.json`, so Claude-only hooks go in `hooks/claude-hooks.json`.
 - The handover nudge (`plugins/work/hooks/register.ts`) only decides when: past `HANDOVER_PERCENT` it submits "run /work:handover --auto". What to do lives in the skills: handover's **Auto** table routes by role (`ORCH_ROLE`, orchestrate's "Handover → Master (this session)" heading). Renaming that flag, env var or heading means updating the others and `plugins/work/tests/nudge.test.ts`.
 - Test tmux behaviour in a separate server (`tmux -L <name>`), never on the default one.
+- Test Herdr behaviour in a scratch core, never the default one: set `HC_SESSION=<name>` and `XDG_CONFIG_HOME`, `XDG_STATE_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME` to folders under one short directory (the core's socket path must stay under 104 bytes), put the templates in `$XDG_CONFIG_HOME/herdr-core/templates`, and start it with `hc server start` after unsetting every `CLAUDE_*`, `TMUX*` and `HC_*` variable (`env -u`), because the core passes its own environment to every terminal. Stop it with `hc server stop` when done. `plugins/work/tests/backends.sh` refuses to run without `HC_SESSION`.
+- The Herdr path is chosen by `plugins/work/skills/spawn/scripts/backend.sh`: `$HC_TERMINAL_ID` set, `hc --version` inside the tested range (`HC_TESTED`, 0.1.22 up to the last 0.1 patch) and the template present, else tmux. Raise the tested version in that script and in the README only after rerunning the Herdr checks.
+- Labels (`work.role`, `work.project`, `work.unit`, `work.name`, `work.state`, `work.template`, `work.resume`) are the Herdr identity; `plugins/work/skills/orchestrate/scripts/report.sh`, `workers.sh` and `set-resume.sh` and the hook `plugins/work/hooks/session-resume.sh` read and write them. Renaming a label means updating all of them and the skills' **Herdr** sections.

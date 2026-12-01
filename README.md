@@ -4,7 +4,7 @@ Personal plugin marketplace for Claude Code and Codex.
 
 | Plugin | Claude Code | Codex | What it does |
 |---|---|---|---|
-| `work` | yes | skills only | Skills `grill` (interview the user until a plan has no open questions), `handover` (write a takeover prompt for a fresh session; `--continue` also starts that session in place), `spawn` (start a Claude Code session in tmux from a prompt file, in a new window or replacing the current pane), `pr` (verify a finished PR, get it an independent review and land it per repo policy) and `orchestrate` (run a master session that drives worker sessions in tmux). In Claude Code it also nudges every session to hand over (`/work:handover --auto`) once its context passes `HANDOVER_PERCENT`, default 45; set it to `off` to disable. |
+| `work` | yes | skills only | Skills `grill` (interview the user until a plan has no open questions), `handover` (write a takeover prompt for a fresh session; `--continue` also starts that session in place), `spawn` (start an agent session from a prompt file, as a Herdr terminal or a tmux window, or replacing the current terminal or pane), `pr` (verify a finished PR, get it an independent review and land it per repo policy) and `orchestrate` (run a master session that drives worker sessions in Herdr, or in tmux when Herdr is absent). In Claude Code it also nudges every session to hand over (`/work:handover --auto`) once its context passes `HANDOVER_PERCENT`, default 45; set it to `off` to disable. |
 | `slash-menu` | yes | no | Replaces the `/` command list with a grouped menu above the prompt, with descriptions beside it. |
 
 ## Install
@@ -47,9 +47,13 @@ plugins/work/
 plugins/slash-menu/                 Claude Code hooks module
 ```
 
+## Herdr and tmux
+
+The `work` skills run on Herdr's agent bus (`hc`) when the session is a Herdr terminal (`$HC_TERMINAL_ID` is set), and on tmux otherwise. Tested with `hc` 0.1.22; the preflight falls back to tmux, with a one-line reason, for an `hc` outside 0.1.22 to the last 0.1 patch or a missing template. Herdr sessions start from `hc` templates (`claude-opus`, `claude-sonnet`, `codex`, `agy`) in `~/.config/herdr-core/templates`, and use the labels `work.role`, `work.project`, `work.unit`, `work.name`, `work.state`, `work.template` and `work.resume`. `jq` is required. Where a new session runs comes from the optional, untracked `~/.config/agent-marketplace/work/config.json`, key `default_machine` (`local` or a Herdr machine name).
+
 ## Spawn launchers
 
-`spawn` (and so `orchestrate` and `handover --continue`) starts sessions with `claude`. Other launchers, such as a wrapper that points Claude Code at another model provider, go in the optional, untracked `~/.config/agent-marketplace/spawn/launchers.json`. See `plugins/work/skills/spawn/launchers.md`.
+On tmux, `spawn` (and so `orchestrate` and `handover --continue`) starts sessions with `claude`. Other launchers, such as a wrapper that points Claude Code at another model provider, go in the optional, untracked `~/.config/agent-marketplace/spawn/launchers.json`. See `plugins/work/skills/spawn/launchers.md`.
 
 ## Development
 
