@@ -36,8 +36,8 @@ usage() { sed -n '3,30p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 need() { [[ $1 -ge 2 ]] || usage; }
 die() { echo "$*" >&2; exit 1; }
 
-replace=0 old="" name=${SPAWN_NAME:-} model="" template=${SPAWN_TEMPLATE:-} cwd=""
-role=${ORCH_ROLE:-} project="" unit="" machine="" tabname=""
+replace=0 old="" name="" model="" template=${SPAWN_TEMPLATE:-} cwd=""
+role="" project="" unit="" machine="" tabname=""
 extra_env=()
 while [[ $# -gt 0 ]]; do
   case $1 in
@@ -88,6 +88,7 @@ project=${project:-$(label_of work.project)}
 if [[ $replace -eq 1 ]]; then # the successor keeps the old terminal's identity unless a flag says otherwise
   name=${name:-$(label_of work.name)} unit=${unit:-$(label_of work.unit)} role=${role:-$(label_of work.role)}
 fi
+name=${name:-${SPAWN_NAME:-}} role=${role:-${ORCH_ROLE:-}}
 
 # Where the new session runs: --machine, else default_machine from the untracked config.
 cfg=${WORK_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/agent-marketplace/work/config.json}
@@ -210,8 +211,11 @@ hc label "$addr" "work.state=running" >/dev/null || true
 
 # Background tab in the master's space, when the Herdr app is running; the terminal works without it.
 if [[ $replace -eq 0 ]] && command -v herdr-app >/dev/null 2>&1 && herdr-app status >/dev/null 2>&1; then
-  herdr-app 'do' terminal.keep "{\"terminal\":\"$addr\",\"place\":\"tab\"}" >/dev/null 2>&1 &&
-    herdr-app 'do' tab.rename "$(jq -nc --arg n "${tabname:-${name:-$template}}" --arg t "$(hc get "$addr" --json | jq -r '.labels["herdr.tab"] // empty')" '{id:$t,name:$n}')" >/dev/null 2>&1 || true
+  if herdr-app 'do' terminal.keep "{\"terminal\":\"$addr\",\"place\":\"tab\"}" >/dev/null 2>&1; then
+    # The tab id is the terminal's herdr.tab label; without it the tab keeps its number.
+    tab=$(hc get "$addr" --json | jq -r '.labels["herdr.tab"] // empty')
+    [[ -z $tab ]] || herdr-app 'do' tab.rename "$(jq -nc --arg n "${tabname:-${name:-$template}}" --arg t "$tab" '{id:$t,name:$n}')" >/dev/null 2>&1 || true
+  fi
 fi
 
 echo "target=$addr terminal=$addr session=${name:-} template=$template"
