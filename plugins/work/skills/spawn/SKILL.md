@@ -1,16 +1,23 @@
 ---
 name: spawn
-description: Starts a fresh Claude Code session in tmux and hands it a prompt file, either in a new window or replacing this session in place (this session then closes its own pane). Handles how a session starts, not what it is told. Use when asked to spawn, start or relaunch a session from a prompt file, or when another skill (handover --continue, orchestrate) needs a session started.
+description: Starts a fresh agent session in Herdr (or in tmux when Herdr is absent) and hands it a prompt file, either as a new background tab or window or replacing this session in place (this session then closes its own terminal or pane). Handles how a session starts, not what it is told. Use when asked to spawn, start or relaunch a session from a prompt file, or when another skill (handover --continue, orchestrate) needs a session started.
 argument-hint: "[--replace] [options] <prompt-file>"
-compatibility: Claude Code with tmux
-allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/spawn.sh *) Bash(${CLAUDE_SKILL_DIR}/scripts/rename-self.sh *) Bash(tmux display *) Bash(tmux capture-pane *) Bash(tmux kill-pane *)
+compatibility: Claude Code with Herdr (hc, jq) or tmux
+allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/spawn.sh *) Bash(${CLAUDE_SKILL_DIR}/scripts/rename-self.sh *) Bash(${CLAUDE_SKILL_DIR}/scripts/label-self.sh *) Bash(${CLAUDE_SKILL_DIR}/scripts/backend.sh *) Bash(tmux display *) Bash(tmux capture-pane *) Bash(tmux kill-pane *) Bash(hc get *) Bash(hc read *) Bash(hc kill *) Bash(hc label *)
 ---
 
 # Spawn
 
 `${CLAUDE_SKILL_DIR}` below is this skill's directory. Where it appears unexpanded (for example in Codex), use the directory that holds this file.
 
-Start a session with `${CLAUDE_SKILL_DIR}/scripts/spawn.sh` from `$ARGUMENTS`. The prompt file holds what the session should do; this skill only decides how it starts. It needs tmux, and launchers other than `claude` also need `jq`.
+Start a session with `${CLAUDE_SKILL_DIR}/scripts/spawn.sh` from `$ARGUMENTS`. The prompt file holds what the session should do; this skill only decides how it starts. It runs on one of two backends, chosen by `${CLAUDE_SKILL_DIR}/scripts/backend.sh`:
+
+| backend | chosen when | needs |
+|---|---|---|
+| Herdr | `$HC_TERMINAL_ID` is set, `hc --version` is inside the tested range and the template exists | `hc`, `jq` |
+| tmux | `$TMUX_PANE` is set and Herdr was not chosen | tmux; launchers other than `claude` also need `jq` |
+
+When `$HC_TERMINAL_ID` is set but the preflight fails (untested `hc`, missing template), the script falls back to tmux and prints one line saying why; tell the user that line. With neither variable set the script exits non-zero. Everything below describes the tmux path unless it says Herdr; see **Herdr** for the other.
 
 | mode | flag | what happens |
 |---|---|---|
@@ -45,3 +52,31 @@ Start-up check env: `SPAWN_SETTLE`, seconds to wait for the session to show its 
 ## Rename this session
 
 Sessions started here are named at launch. To rename the current session (for example one the user started), run `${CLAUDE_SKILL_DIR}/scripts/rename-self.sh <name>` with Bash `run_in_background: true`, then end your turn right away: it types `/rename <name>` into this pane after `SPAWN_RENAME_DELAY` seconds (default 8), which only lands while you are idle. When re-invoked, confirm the name with `ListAgents`. Do the renaming yourself instead of asking the user.
+
+## Herdr
+
+In a Herdr terminal the same `spawn.sh` command starts the session as a Herdr terminal (`spawn-herdr.sh`). The flags are the same except for these:
+
+| flag | meaning |
+|---|---|
+| `--template <name>` | an `hc` template (`claude-opus`, `claude-sonnet`, `codex`, `agy`, or a host's own); the template's command fixes the model, so `--model` only picks the default (`sonnet` or `haiku` gives `claude-sonnet`, anything else `claude-opus`). `--launcher <name>` is accepted as the same thing. Pick one with `hc templates`, following its `use_for` and `avoid_for` |
+| `--role`, `--project`, `--unit` | labels `work.role` (default `$ORCH_ROLE`), `work.project` (default: this terminal's label), `work.unit` |
+| `--machine <name>` | run on a Herdr machine; default: `default_machine` in `${XDG_CONFIG_HOME:-$HOME/.config}/agent-marketplace/work/config.json` (an untracked file; `local` or missing means this machine). On another machine the prompt text itself is the first task, because the prompt file is not there |
+| `--tab-name <name>` | tab name (default: the session name) |
+| `--replace`, `--terminal <t>` | take over this terminal (or `<t>`) instead of opening a new tab |
+
+How a Herdr session starts:
+- The session is a kept terminal (`--keep`) started with `hc run --bg`, with the kickoff ("Read <prompt-file> and follow it exactly.") as its first task. A worker (`--role worker`) also starts with `--outlive-parent`, so it survives a master handover.
+- `ORCH_ROLE`, `HANDOVER_PERCENT`, `SPAWN_NAME`, `SPAWN_TEMPLATE` and any `--env K=V` travel as `env K=V` in the command. They are also labels: `work.role`, `work.project`, `work.unit`, `work.name`, `work.template`, and `work.state` (`starting`, then `running`).
+- The script answers the folder-trust dialog (Claude: Down, then Enter once "Yes" is selected; Antigravity: Enter) unless `SPAWN_TRUST_ACCEPT=0`, and waits up to `SPAWN_SETTLE` seconds for the agent to report a status. Codex needs its startup dialogs turned off in its own config; otherwise Herdr drops the first task.
+- When the Herdr app is running, the terminal is given a background tab in the master's space and the tab is named. Without the app it stays a terminal that `hc` addresses.
+- It prints `target=<address> terminal=<address> session=<name> template=<name>`.
+
+`--replace` in Herdr:
+1. The old terminal's `work.role` label is removed, so no lookup by label ever returns two masters. A failed start puts it back.
+2. The successor starts in the same tab (it gets the old terminal's `herdr.space` and `herdr.tab` labels) with no parent. Its kickoff tells it to run `hc label $HC_TERMINAL_ID work.role=<role>` before anything else.
+3. The script prints `close: hc kill <old terminal>`. Run it as your final tool call, with nothing after it, once everything else is done. Between steps 1 and 2 a worker's report finds no master and retries; see `/work:orchestrate`.
+
+Name this session in Herdr with `${CLAUDE_SKILL_DIR}/scripts/label-self.sh <name> [key=value ...]` instead of `rename-self.sh`: it sets `work.name` (and the extra labels) at once and renames the tab when the app runs. It needs no waiting and no end of turn. Read labels with `hc get <terminal>`, because `hc ls` does not print them.
+
+Test both backends with `plugins/work/tests/backends.sh` (see the repo's AGENTS.md).

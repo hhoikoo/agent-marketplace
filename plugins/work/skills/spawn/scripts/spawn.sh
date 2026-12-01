@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Start a Claude Code session in tmux and hand it a prompt file.
+# In a Herdr terminal ($HC_TERMINAL_ID set, see backend.sh) it runs spawn-herdr.sh instead, with
+# the same arguments; the tmux path below is used otherwise.
 # Usage: spawn.sh [options] <prompt-file>
 #   --replace           split this pane ($TMUX_PANE, or --pane); the caller closes it afterwards
 #   --pane <pane>       pane to split and replace (implies --replace; default $TMUX_PANE)
@@ -10,6 +12,7 @@
 #   --launcher <l>      launcher from the launchers file (default: $SPAWN_LAUNCHER, else claude)
 #   --cwd <dir>         start directory (default: the current pane's directory, else $PWD)
 #   --env K=V           extra env for the new session; repeatable; overrides inherited values
+#   --template, --role, --project, --unit, --machine, --tab-name <v>   Herdr only; ignored in tmux
 # Inherited by default: ORCH_ROLE and HANDOVER_PERCENT when set. The new session gets
 # SPAWN_NAME, SPAWN_MODEL and SPAWN_LAUNCHER, so its own successor inherits them.
 # Env:
@@ -21,8 +24,24 @@
 #   as its very last step (the new session never touches the replaced pane)
 set -euo pipefail
 
-usage() { sed -n '3,15p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '5,18p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 need() { [[ $1 -ge 2 ]] || usage; }
+
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# Pre-scan the template and model the Herdr path would use, so its preflight checks that template.
+pre_tpl=${SPAWN_TEMPLATE:-} pre_model=''
+for ((i = 1; i < $#; i++)); do
+  j=$((i + 1))
+  case ${!i} in
+    --template) pre_tpl=${!j} ;;
+    --launcher) [[ ${!j} == claude ]] || pre_tpl=${!j} ;;
+    --model) pre_model=${!j} ;;
+  esac
+done
+if [[ -z $pre_tpl || $pre_tpl == claude ]]; then
+  case $pre_model in sonnet | haiku) pre_tpl=claude-sonnet ;; *) pre_tpl=claude-opus ;; esac
+fi
+if [[ $("$here/backend.sh" --template "$pre_tpl") == herdr ]]; then exec "$here/spawn-herdr.sh" "$@"; fi
 
 replace=0 pane="" tsess="" wname=""
 name=${SPAWN_NAME:-} model=${SPAWN_MODEL:-} launcher=${SPAWN_LAUNCHER:-claude} cwd=""
@@ -38,6 +57,7 @@ while [[ $# -gt 0 ]]; do
     --launcher) need $#; launcher=$2; shift 2 ;;
     --cwd) need $#; cwd=$2; shift 2 ;;
     --env) need $#; [[ $2 == *=* ]] || usage; extra_env+=("$2"); shift 2 ;;
+    --template|--role|--project|--unit|--machine|--tab-name) need $#; shift 2 ;;
     -h|--help) usage ;;
     -*) usage ;;
     *) break ;;

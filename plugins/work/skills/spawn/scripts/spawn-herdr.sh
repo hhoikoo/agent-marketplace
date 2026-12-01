@@ -1,0 +1,218 @@
+#!/usr/bin/env bash
+# Herdr backend of spawn.sh: start an agent as a Herdr terminal and hand it a prompt file.
+# Run it through spawn.sh, which picks the backend; the options are spawn.sh's.
+# Usage: spawn-herdr.sh [options] <prompt-file>
+#   --replace           the new session takes over this terminal ($HC_TERMINAL_ID, or --terminal);
+#                       the caller ends the old one afterwards with the printed close command
+#   --terminal <t>      terminal to replace (implies --replace; default $HC_TERMINAL_ID)
+#   --template <t>      Herdr template to run (default: claude-sonnet for --model sonnet or haiku,
+#                       else claude-opus; --launcher <t> is accepted as the same thing)
+#   --name <n>          session name (default: $SPAWN_NAME); stored as label work.name
+#                       (with --replace, name, role, project and unit default to the old terminal's labels)
+#   --model <m>         only picks the default template: the template's command fixes the model
+#                       (not inherited from $SPAWN_MODEL)
+#   --cwd <dir>         start directory (default: $PWD)
+#   --env K=V           extra env for the new session; repeatable
+#   --role <r>          label work.role (default: $ORCH_ROLE); master or worker
+#   --project <p>       label work.project (default: this terminal's label)
+#   --unit <u>          label work.unit
+#   --machine <m>       run on this Herdr machine; default: default_machine in the untracked config
+#   --tab-name <n>      name for the new tab (default: the session name)
+#   --window-name, --session   accepted and ignored (tmux options)
+# Workers (role worker) start with --keep and --outlive-parent. Without --replace the terminal is
+# also given a background tab in the master's space when the Herdr app is running.
+# Inherited by default: ORCH_ROLE and HANDOVER_PERCENT when set. The new session gets SPAWN_NAME,
+# SPAWN_MODEL and SPAWN_TEMPLATE, so its own successor inherits them.
+# Env:
+#   SPAWN_SETTLE          seconds to wait for the session to get past start-up (default: 60)
+#   SPAWN_TRUST_ACCEPT    0 stops at the folder-trust dialog instead of accepting it (default: 1)
+#   WORK_CONFIG           untracked config (default: ${XDG_CONFIG_HOME:-$HOME/.config}/agent-marketplace/work/config.json)
+# Prints: target=<address> terminal=<address> session=<name> template=<name>
+#   and with --replace a second line, close: hc kill <replaced terminal>, for the caller to run as
+#   its very last step (the new session never touches the replaced terminal)
+set -euo pipefail
+
+usage() { sed -n '3,30p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+need() { [[ $1 -ge 2 ]] || usage; }
+die() { echo "$*" >&2; exit 1; }
+
+replace=0 old="" name=${SPAWN_NAME:-} model="" template=${SPAWN_TEMPLATE:-} cwd=""
+role=${ORCH_ROLE:-} project="" unit="" machine="" tabname=""
+extra_env=()
+while [[ $# -gt 0 ]]; do
+  case $1 in
+    --replace) replace=1; shift ;;
+    --terminal) need $#; old=$2 replace=1; shift 2 ;;
+    --template | --launcher) need $#; template=$2; shift 2 ;;
+    --name) need $#; name=$2; shift 2 ;;
+    --model) need $#; model=$2; shift 2 ;;
+    --cwd) need $#; cwd=$2; shift 2 ;;
+    --env) need $#; [[ $2 == *=* ]] || usage; extra_env+=("$2"); shift 2 ;;
+    --role) need $#; role=$2; shift 2 ;;
+    --project) need $#; project=$2; shift 2 ;;
+    --unit) need $#; unit=$2; shift 2 ;;
+    --machine) need $#; machine=$2; shift 2 ;;
+    --tab-name) need $#; tabname=$2; shift 2 ;;
+    --window-name | --session | --pane) need $#; shift 2 ;;
+    -h | --help) usage ;;
+    -*) usage ;;
+    *) break ;;
+  esac
+done
+[[ $# -eq 1 ]] || usage
+prompt_file=$1
+[[ -f $prompt_file ]] || die "prompt file not found: $prompt_file"
+prompt_file=$(cd "$(dirname "$prompt_file")" && pwd)/$(basename "$prompt_file")
+command -v hc >/dev/null || die "hc is not installed"
+command -v jq >/dev/null || die "jq is required to read hc's JSON"
+
+cwd=${cwd:-$PWD}
+[[ -d $cwd ]] || die "start dir not found: $cwd"
+
+if [[ -z $template || $template == claude ]]; then
+  case $model in sonnet | haiku) template=claude-sonnet ;; *) template=claude-opus ;; esac
+fi
+tpl_cmd=$(hc templates --json | jq -er --arg n "$template" '[.templates[] | select(.name == $n) | .command] | first // empty') ||
+  die "hc has no template named $template (see: hc templates)"
+
+if [[ $replace -eq 1 ]]; then
+  old=${old:-${HC_TERMINAL_ID:-}}
+  [[ -n $old ]] || die "--replace needs a terminal: run inside Herdr or pass --terminal"
+  old_json=$(hc get "$old" --json) || die "terminal not found: $old"
+  old=$(jq -r '.address' <<<"$old_json")
+else
+  old_json=$(hc get --json 2>/dev/null || echo '{}')
+fi
+label_of() { jq -r --arg k "$1" '.labels[$k] // empty' <<<"$old_json"; }
+project=${project:-$(label_of work.project)}
+if [[ $replace -eq 1 ]]; then # the successor keeps the old terminal's identity unless a flag says otherwise
+  name=${name:-$(label_of work.name)} unit=${unit:-$(label_of work.unit)} role=${role:-$(label_of work.role)}
+fi
+
+# Where the new session runs: --machine, else default_machine from the untracked config.
+cfg=${WORK_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/agent-marketplace/work/config.json}
+if [[ -z $machine && -f $cfg ]]; then machine=$(jq -r '.default_machine // empty' "$cfg"); fi
+[[ $machine == local ]] && machine=""
+
+# Env travels in the command, because a template's command line is the only place it can go.
+envs=("SPAWN_TEMPLATE=$template")
+[[ -n $name ]] && envs+=("SPAWN_NAME=$name")
+for v in ORCH_ROLE HANDOVER_PERCENT; do
+  [[ -n ${!v:-} ]] && envs+=("$v=${!v}")
+done
+[[ -n $role ]] && envs+=("ORCH_ROLE=$role")
+envs+=(${extra_env[@]+"${extra_env[@]}"})
+envstr=""
+for e in "${envs[@]}"; do envstr+=" $(printf %q "$e")"; done
+
+kickoff="Read $prompt_file and follow it exactly."
+if [[ -n $machine ]]; then
+  # The prompt file is on this machine, not on the other one, so the prompt itself is the task.
+  kickoff=$(cat "$prompt_file")
+fi
+if [[ $replace -eq 1 ]]; then
+  claim=""
+  [[ -n $role ]] && claim=" First, before anything else, run: hc label \$HC_TERMINAL_ID work.role=$role"
+  kickoff="You replace the session in terminal $old. The session that started you ends that terminal; leave it alone.$claim"$'\n'"$kickoff"
+fi
+
+hcname=""
+if [[ -n $name ]]; then
+  hcname=$(tr '[:upper:]' '[:lower:]' <<<"$name" | tr -c 'a-z0-9_\n-' '-' | cut -c1-32)
+  # Names are unique among live terminals: add the next free number.
+  if hc ls --json | jq -e --arg n "$hcname" '.terminals[] | select(.name == $n)' >/dev/null 2>&1; then
+    base=$(cut -c1-29 <<<"$hcname")
+    for i in 2 3 4 5 6 7 8 9; do
+      hc ls --json | jq -e --arg n "$base-$i" '.terminals[] | select(.name == $n)' >/dev/null 2>&1 || { hcname="$base-$i"; break; }
+    done
+  fi
+fi
+
+args=(--bg --json --keep --cwd "$cwd")
+[[ -n $hcname ]] && args+=(--name "$hcname")
+[[ -n $machine ]] && args+=(--on "$machine")
+args+=(--label "work.template=$template" --label "work.state=starting")
+[[ -n $name ]] && args+=(--label "work.name=$name")
+[[ -n $project ]] && args+=(--label "work.project=$project")
+[[ -n $unit ]] && args+=(--label "work.unit=$unit")
+if [[ $replace -eq 1 ]]; then
+  # Same tab as the old terminal. work.role is left off: the successor claims it as its first step.
+  for k in herdr.space herdr.tab; do
+    v=$(label_of "$k")
+    [[ -n $v ]] && args+=(--label "$k=$v")
+  done
+  args+=(--no-parent --outlive-parent)
+else
+  [[ -n $role ]] && args+=(--label "work.role=$role")
+  [[ $role == worker ]] && args+=(--outlive-parent)
+fi
+
+# The old terminal gives up its role label before the successor can claim it, so a lookup by label
+# never returns two masters. A failed start puts it back.
+old_role=""
+if [[ $replace -eq 1 ]]; then
+  old_role=$(label_of work.role)
+  [[ -z $old_role ]] || hc label "$old" "work.role=" >/dev/null
+fi
+restore() { [[ -n $old_role ]] && hc label "$old" "work.role=$old_role" >/dev/null || true; }
+
+# $@ is the kickoff, so no quoting of the task is needed. The template command is shell syntax.
+if ! out=$(hc run "${args[@]}" -- sh -c "exec env$envstr $tpl_cmd \"\$@\"" sh "$kickoff"); then
+  restore
+  die "hc run failed for template $template"
+fi
+addr=$(jq -r '.address' <<<"$out")
+[[ -n $addr && $addr != null ]] || { restore; die "hc run returned no address: $out"; }
+[[ -n $machine ]] && addr="$machine/$addr"
+
+# Wait until the agent is past start-up. Answer the folder-trust dialog on the way: Claude's
+# default is "No, exit" and needs Down then Enter, Antigravity's default is "Yes" and needs Enter.
+deadline=$((SECONDS + ${SPAWN_SETTLE:-60})) accepted=0
+screen() { hc read "$addr" --lines 0 2>/dev/null || true; }
+while :; do
+  sleep 0.5
+  g=$(hc get "$addr" --json 2>/dev/null) || { restore; die "$addr: session exited right after launch"; }
+  state=$(jq -r '.state' <<<"$g")
+  [[ $state == live ]] || { restore; die "$addr: session exited right after launch (state $state, exit code $(jq -r '.exit_code' <<<"$g"))"; }
+  st=$(jq -r '(.status | if type == "object" then .state else . end) // empty' <<<"$g" 2>/dev/null || true)
+  case $st in
+    idle | working | done) break ;;
+    blocked)
+      s=$(screen)
+      if grep -qiE 'trust (this|the contents)' <<<"$s"; then
+        if [[ ${SPAWN_TRUST_ACCEPT:-1} == 0 ]]; then
+          restore
+          die "$addr: '$cwd' is not a trusted folder and SPAWN_TRUST_ACCEPT=0; have the user accept the dialog in $addr"
+        fi
+        if [[ $accepted -eq 0 ]]; then
+          if grep -qE 'No, exit' <<<"$s" && ! grep -qE '^ *[❯>] +(1\. )?Yes' <<<"$s"; then
+            hc keys "$addr" down >/dev/null
+            for _ in 1 2 3 4 5 6 7 8 9 10; do
+              sleep 0.2
+              screen | grep -qE '^ *[❯>] +(1\. )?Yes' && break
+            done
+            screen | grep -qE '^ *[❯>] +(1\. )?Yes' || { restore; die "$addr: 'Yes' was not selected 2 s after one Down in the trust dialog; nothing was confirmed"; }
+          fi
+          hc keys "$addr" enter >/dev/null
+          accepted=1 accepted_at=$SECONDS
+        elif [[ $((SECONDS - accepted_at)) -ge 5 ]]; then
+          restore
+          die "$addr: the folder-trust dialog is still shown 5 s after accepting it"
+        fi
+      fi
+      ;;
+  esac
+  [[ $SECONDS -lt $deadline ]] || { restore; die "$addr: session did not get past start-up within ${SPAWN_SETTLE:-60} s; look at it with hc read $addr"; }
+done
+[[ $accepted -eq 1 ]] && echo "accepted the folder-trust dialog for '$cwd' (SPAWN_TRUST_ACCEPT=0 turns this off)" >&2
+
+hc label "$addr" "work.state=running" >/dev/null || true
+
+# Background tab in the master's space, when the Herdr app is running; the terminal works without it.
+if [[ $replace -eq 0 ]] && command -v herdr-app >/dev/null 2>&1 && herdr-app status >/dev/null 2>&1; then
+  herdr-app 'do' terminal.keep "{\"terminal\":\"$addr\",\"place\":\"tab\"}" >/dev/null 2>&1 &&
+    herdr-app 'do' tab.rename "$(jq -nc --arg n "${tabname:-${name:-$template}}" --arg t "$(hc get "$addr" --json | jq -r '.labels["herdr.tab"] // empty')" '{id:$t,name:$n}')" >/dev/null 2>&1 || true
+fi
+
+echo "target=$addr terminal=$addr session=${name:-} template=$template"
+if [[ $replace -eq 1 ]]; then echo "close: hc kill $old"; fi
