@@ -1,8 +1,8 @@
 ---
 name: orchestrate
-description: Runs this session as the master of a project spread over several sessions. Starts Claude Code worker sessions in tmux windows, limits how many run at once, lends out VMs and hardware, sends each worker message to a handler subagent, and hands sessions over with /work:handover. Use when the user says "orchestrate", "be the master" or "spawn workers", or starts the session from a master handover prompt.
-compatibility: Claude Code with tmux (uses ListAgents and SendMessage)
-allowed-tools: Bash(${CLAUDE_SKILL_DIR}/../spawn/scripts/spawn.sh *) Bash(${CLAUDE_SKILL_DIR}/../spawn/scripts/rename-self.sh *) Bash(tmux display *) Bash(tmux send-keys *) Bash(tmux kill-window *) Bash(mktemp *)
+description: Runs this session as the master of a project spread over several sessions. Starts worker sessions (Claude Code, Codex or agy) as Herdr terminals, or Claude Code workers in tmux windows when Herdr is absent, limits how many run at once, lends out VMs and hardware, sends each worker message to a handler subagent, and hands sessions over with /work:handover. Use when the user says "orchestrate", "be the master" or "spawn workers", or starts the session from a master handover prompt.
+compatibility: Claude Code with Herdr (hc, jq) or tmux (the tmux path uses ListAgents and SendMessage)
+allowed-tools: Bash(${CLAUDE_SKILL_DIR}/../spawn/scripts/spawn.sh *) Bash(${CLAUDE_SKILL_DIR}/../spawn/scripts/rename-self.sh *) Bash(tmux display *) Bash(tmux send-keys *) Bash(tmux kill-window *) Bash(mktemp *) Bash(${CLAUDE_SKILL_DIR}/../spawn/scripts/label-self.sh *) Bash(${CLAUDE_SKILL_DIR}/scripts/*) Bash(hc *)
 ---
 
 # Orchestrate
@@ -11,7 +11,7 @@ You are the master. You talk to the owner, set priorities, start workers (Claude
 
 `${CLAUDE_SKILL_DIR}` below is this skill's directory. Where it appears unexpanded (for example in Codex), use the directory that holds this file.
 
-This skill needs tmux, Claude Code cross-session messaging (`ListAgents`, `SendMessage`), `/work:spawn` (starts sessions) and `/work:handover` (writes takeover prompts). Skills installed with `npx skills` drop the `work:` prefix (`/spawn`, `/handover`), and the handover nudge is not installed. Launchers other than `claude` also need `jq`.
+This skill runs on Herdr or on tmux: `${CLAUDE_SKILL_DIR}/../spawn/scripts/backend.sh` says which (Herdr when `$HC_TERMINAL_ID` is set and the preflight passes; otherwise tmux). Everything above and below this paragraph describes the tmux path; **Herdr** at the end replaces it where it differs. The tmux path needs tmux, Claude Code cross-session messaging (`ListAgents`, `SendMessage`), `/work:spawn` (starts sessions) and `/work:handover` (writes takeover prompts). Skills installed with `npx skills` drop the `work:` prefix (`/spawn`, `/handover`), and the handover nudge is not installed. Launchers other than `claude` also need `jq`.
 
 Files in this skill:
 - `${CLAUDE_SKILL_DIR}/../spawn/scripts/spawn.sh`: the `/work:spawn` script; run it directly to start a worker. It prints `target=<tmux target> pane=<pane id> session=<name> launcher=<name>`.
@@ -110,3 +110,38 @@ Trigger: the worker reports it needs a handover, or the master decides.
 
 ### Owner-interactive topic sessions
 Use one for a single topic (for example a write-up): write a prompt file, start it with `/work:spawn` (no `ORCH_ROLE`), tell the owner the window, and close it when the owner says it is done.
+
+## Herdr
+
+In Herdr the workers are terminals, found by labels, driven with `hc`, and any agent kind can be a worker. The tmux steps above apply with these replacements.
+
+**Launch.**
+1. Label yourself (replaces `rename-self.sh`, no end of turn needed): `${CLAUDE_SKILL_DIR}/../spawn/scripts/label-self.sh <project>-master work.role=master work.project=<project>`. A successor master claims the same labels as its first step; check them with `hc get $HC_TERMINAL_ID`.
+2. Run `hc templates` instead of reading a launchers file. Its templates (`claude-opus`, `claude-sonnet`, `codex`, `agy`, plus a host's own) with their `use_for` and `avoid_for` are your list for every spawn. A model the owner names wins.
+3. Ask the owner for the slot limit and repo policies only; the session is the current Herdr space.
+
+**Starting a worker.** Write the prompt file as for tmux, but append `worker-rules-herdr.md` with the scripts folder filled in, so Codex and agy workers (which cannot expand `${CLAUDE_SKILL_DIR}`) get an absolute path: `sed "s#<scripts>#${CLAUDE_SKILL_DIR}/scripts#g" "${CLAUDE_SKILL_DIR}/worker-rules-herdr.md" >> "$dir/<worker-name>.md"`. Then:
+```bash
+"${CLAUDE_SKILL_DIR}/../spawn/scripts/spawn.sh" --template <name> --name <worker-session-name> --role worker --project <project> --unit <unit> --cwd <start-dir> "$dir/<worker-name>.md"
+```
+Workers start with `--keep --outlive-parent`, in a background tab of this space when the Herdr app runs. `ORCH_ROLE=worker` and `HANDOVER_PERCENT` travel in the command. Codex and agy workers report with the same script and hand over only at unit boundaries. Details and flags: `/work:spawn`, section **Herdr**. A worker on another machine takes `--machine <name>`; without it the untracked `default_machine` in `${XDG_CONFIG_HOME:-$HOME/.config}/agent-marketplace/work/config.json` decides (`local` until phase 2).
+
+**Finding and waiting for workers.**
+- Find workers by label, not as children, so a successor master sees the same ones: `${CLAUDE_SKILL_DIR}/scripts/workers.sh [project]` prints address, name, unit, `work.state` and status per worker. Read one worker's labels with `hc get <address>`, because `hc ls` hides them.
+- Wait per worker: `hc wait <address> --timeout 600` in a background Bash call, one per worker, returns when it stops working (status `done`, `blocked` or `error`) or exits. A worker's report also arrives as your next input, tagged `<hc from="tN name">`. Treat it as a worker report and give it to a handler as for tmux, with the worker's address in place of its window.
+
+**Reports.** A working master receives a report at once. A `blocked` master refuses it (exit 9): the worker retries with a growing pause, then writes its report file, sends the path once more and labels itself `work.state=reported`. When you unblock, run `${CLAUDE_SKILL_DIR}/scripts/workers.sh --reported`, read each report file, and clear the label with `hc label <address> work.state=running`. Workers never use `--force`.
+
+**Permission prompts.** Workers run in bypass mode. When one still shows `blocked` (`hc get <address>`, status `blocked` with a `kind`), read the prompt with `hc read <address> --lines 40`, ask the owner in your own session, and answer with `hc keys <address> <keys>`. Spawn answers the folder-trust dialog itself; no other key press is automatic.
+
+**Closing a worker.** When a handler returns `CLOSE <address>`: `hc kill <address>` and `hc rm <address>`, then free the slot.
+
+**Handover, master.** Workers need no hold message, because a report that finds no master retries.
+1. Stop starting workers. Let in-flight handlers finish.
+2. Run `/work:handover --continue` with the same arguments as for tmux, minus the hold and "handover done" lines. Put first: "Run `/work:orchestrate`. You are the successor master. Your terminal's labels are already `work.project=<project>` and `work.name=<project>-master`; claim `work.role=master` as your very first action, before anything else."
+3. `/work:spawn --replace` removes your `work.role` label, starts the successor in this tab and prints `close: hc kill <this terminal>`. Run it as your final tool call. Between the label removal and the claim a worker's report finds no master and waits, so nothing is lost.
+4. The successor runs `workers.sh` to see the live workers and `workers.sh --reported` for anything filed meanwhile.
+
+**Handover, worker.** A Claude worker hands itself over when the nudge fires; the master starts the successor under the same name with `spawn.sh --replace --terminal <worker address> --role worker ...` after it reports the handover prompt path, then closes the old terminal with `hc kill <worker address>`. Codex and agy workers hand over only at unit boundaries.
+
+**Crash recovery.** A terminal that lost its program is a shell in the same folder with its labels. Its `work.resume` label holds the command to run: `hc get <address>` shows it, and the owner's recovery shell offers it.
