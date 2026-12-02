@@ -331,5 +331,31 @@ COPY_FAILS=1 PATH=$stub:$PATH "$here/../skills/spawn/scripts/spawn-herdr.sh" --t
 rc=$?
 check "remote copy fails and prompt too long: spawn refuses" eq "$rc" 1
 
+# Codex startup dialogs: spawn answers hooks review and the update prompt with Esc and the model notice with "Use existing model", and answers nothing else; a start-up that never ends leaves the terminal with work.state=stalled and a non-zero exit.
+fc=$here/fake-codex.sh
+template st-codex "env WRONGKEY_FILE=$tmp/wrongkey $fc"
+template st-codex-never "env MODE=never $fc"
+template st-codex-unknown "env MODE=unknown WRONGKEY_FILE=$tmp/wrongkey $fc"
+export HC_TERMINAL_ID=$mm
+out=$(SPAWN_SETTLE=40 "$spawn" --template st-codex --name tcd --role worker --project tsx "$tmp/prompt.md" 2>&1)
+rc=$?
+w=$(sed -n 's/^target=\([^ ]*\) .*/\1/p' <<<"$out")
+[[ -n $w ]] && echo "$w" >>"$made"
+check "codex dialogs: spawn gets past all three and exits 0" eq "$rc" 0
+check "codex dialogs: work.state is running and the first task arrived" bash -c "[[ \$(hc get '$w' --json | jq -r '.labels[\"work.state\"]') == running ]] && hc read '$w' --lines 0 | grep -q 'task: Read '"
+check "codex dialogs: no wrong key was sent" bash -c "[[ ! -e '$tmp/wrongkey' ]]"
+out=$(SPAWN_SETTLE=4 "$spawn" --template st-codex-never --name tcn --role worker --project tsx "$tmp/prompt.md" 2>&1)
+rc=$?
+w=$(sed -n 's/^target=\([^ ]*\) .*/\1/p' <<<"$out")
+[[ -n $w ]] && echo "$w" >>"$made"
+check "codex never starts: exit 1" eq "$rc" 1
+check "codex never starts: work.state is stalled, not starting" eq "$(label "$w" work.state)" stalled
+check "codex never starts: the output says what was on screen" bash -c "grep -q 'screen of' <<<'$out'"
+out=$(SPAWN_SETTLE=4 "$spawn" --template st-codex-unknown --name tcu --role worker --project tsx "$tmp/prompt.md" 2>&1)
+w=$(sed -n 's/^target=\([^ ]*\) .*/\1/p' <<<"$out")
+[[ -n $w ]] && echo "$w" >>"$made"
+check "codex unknown dialog: not answered, stalled, shown in the output" bash -c "[[ \$(hc get '$w' --json | jq -r '.labels[\"work.state\"]') == stalled ]] && grep -q 'Something else needs a decision' <<<'$out' && hc read '$w' --lines 0 | grep -q 'Something else'"
+unset HC_TERMINAL_ID
+
 echo "$((total - fails)) of $total checks passed"
 [[ $fails -eq 0 ]]

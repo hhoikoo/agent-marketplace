@@ -19,12 +19,13 @@
 #   --machine <m>       run on this Herdr machine; default: default_machine in the untracked config
 #   --tab-name <n>      name for the new tab (default: the session name)
 #   --window-name, --session   accepted and ignored (tmux options)
+# For Codex the wait also answers its startup dialogs: Esc for hooks review and the update prompt (hooks are never trusted, the update never chosen), "Use existing model" for the model notice.
 # Workers (role worker) start with --keep and --outlive-parent. Without --replace the terminal is
 # also given a background tab in the master's space when the Herdr app is running.
 # Inherited by default: ORCH_ROLE and HANDOVER_PERCENT when set. The new session gets SPAWN_NAME,
 # SPAWN_MODEL and SPAWN_TEMPLATE, so its own successor inherits them.
 # Env:
-#   SPAWN_SETTLE          seconds to wait for the session to get past start-up (default: 60)
+#   SPAWN_SETTLE          seconds to wait for the session to get past start-up (default: 60); on a timeout the terminal still gets its tab, work.state=stalled, the screen is printed and the exit code is 1
 #   SPAWN_TRUST_ACCEPT    0 stops at the folder-trust dialog instead of accepting it (default: 1)
 #   WORK_CONFIG           untracked config (default: ${XDG_CONFIG_HOME:-$HOME/.config}/agent-marketplace/work/config.json)
 # Prints: target=<address> terminal=<address> session=<name> template=<name>
@@ -181,10 +182,65 @@ addr=$(jq -r '.address' <<<"$out")
 [[ -n $addr && $addr != null ]] || { restore; die "hc run returned no address: $out"; }
 [[ -n $machine ]] && addr="$machine/$addr"
 
+# Background tab in the master's space, when the Herdr app is running; the terminal works without it.
+place_tab() {
+  if [[ $replace -eq 0 ]] && command -v herdr-app >/dev/null 2>&1 && herdr-app status >/dev/null 2>&1; then
+    # terminal.keep brings the new tab to the front; note the tab the owner is on and go back to it, so a worker opens in the background.
+    local shown tab
+    shown=$(herdr-app status 2>/dev/null | jq -r '.tab // empty')
+    if herdr-app 'do' terminal.keep "{\"terminal\":\"$addr\",\"place\":\"tab\"}" >/dev/null 2>&1; then
+      # The tab id is the terminal's herdr.tab label; without it the tab keeps its number.
+      tab=$(hc get "$addr" --json | jq -r '.labels["herdr.tab"] // empty')
+      [[ -z $tab ]] || herdr-app 'do' tab.rename "$(jq -nc --arg n "${tabname:-${name:-$template}}" --arg t "$tab" '{id:$t,name:$n}')" >/dev/null 2>&1 || true
+      [[ -z $shown || $shown == "$tab" ]] || herdr-app 'do' tab.select "$(jq -nc --arg t "$shown" '{id:$t}')" >/dev/null 2>&1 || true
+    fi
+  fi
+}
+
+# A start-up that does not finish: the terminal is still there, so it gets its tab and a truthful state, and the caller sees the screen and a non-zero exit.
+stall() {
+  restore
+  hc label "$addr" "work.state=stalled" >/dev/null || true
+  place_tab
+  echo "$addr: $1" >&2
+  echo "--- screen of $addr ---" >&2
+  last_lines 25 >&2
+  echo "--- end of screen ---" >&2
+  echo "target=$addr terminal=$addr session=${name:-} template=$template state=stalled"
+  exit 1
+}
+
 # Wait until the agent is past start-up. Answer the folder-trust dialog on the way: Claude's
 # default is "No, exit" and needs Down then Enter, Antigravity's default is "Yes" and needs Enter.
 deadline=$((SECONDS + ${SPAWN_SETTLE:-60})) accepted=0
+is_codex=0
+if [[ $template == *codex* || $tpl_cmd =~ (^|[[:space:]/])codex([[:space:]]|$) ]]; then is_codex=1; fi
+answered=0 answered_at=-10
+# Codex shows its startup dialogs with a null status. Answer only the three known ones, from the last lines of the screen: Esc skips hooks review (stores nothing, trusts nothing) and the update prompt (never "Update now"); the model notice gets "Use existing model".
+codex_dialog() {
+  local s l
+  s=$(last_lines)
+  [[ $answered -lt 8 && $((SECONDS - answered_at)) -ge 2 ]] || return 0
+  if grep -qF 'Hooks need review' <<<"$s" || { grep -qF 'Update now' <<<"$s" && grep -qF 'Skip until next version' <<<"$s"; }; then
+    hc keys "$addr" esc >/dev/null || true
+  elif grep -qF 'Use existing model' <<<"$s" && grep -qF 'Try new model' <<<"$s"; then
+    if ! grep -qE '^ *[›❯>] +2\. Use existing model' <<<"$s"; then
+      hc keys "$addr" down >/dev/null || true
+      for _ in 1 2 3 4 5 6 7 8 9 10; do
+        sleep 0.2
+        l=$(last_lines)
+        grep -qE '^ *[›❯>] +2\. Use existing model' <<<"$l" && break
+      done
+      grep -qE '^ *[›❯>] +2\. Use existing model' <<<"$l" || return 0
+    fi
+    hc keys "$addr" enter >/dev/null || true
+  else
+    return 0
+  fi
+  answered=$((answered + 1)) answered_at=$SECONDS
+}
 screen() { hc read "$addr" --lines 0 2>/dev/null || true; }
+last_lines() { screen | grep -v '^[[:space:]]*$' | tail -n "${1:-14}" || true; }
 while :; do
   sleep 0.5
   g=$(hc get "$addr" --json 2>/dev/null) || { restore; die "$addr: session exited right after launch"; }
@@ -193,6 +249,7 @@ while :; do
   st=$(jq -r '(.status | if type == "object" then .state else . end) // empty' <<<"$g" 2>/dev/null || true)
   case $st in
     idle | working | done) break ;;
+    "" | null) [[ $is_codex -eq 0 ]] || codex_dialog ;;
     blocked)
       s=$(screen)
       if grep -qiE 'trust (this|the contents)' <<<"$s"; then
@@ -218,23 +275,12 @@ while :; do
       fi
       ;;
   esac
-  [[ $SECONDS -lt $deadline ]] || { restore; die "$addr: session did not get past start-up within ${SPAWN_SETTLE:-60} s; look at it with hc read $addr"; }
+  [[ $SECONDS -lt $deadline ]] || stall "session did not get past start-up within ${SPAWN_SETTLE:-60} s; it is left running with work.state=stalled, look at it with hc read $addr"
 done
 [[ $accepted -eq 1 ]] && echo "accepted the folder-trust dialog for '$cwd' (SPAWN_TRUST_ACCEPT=0 turns this off)" >&2
 
 hc label "$addr" "work.state=running" >/dev/null || true
-
-# Background tab in the master's space, when the Herdr app is running; the terminal works without it.
-if [[ $replace -eq 0 ]] && command -v herdr-app >/dev/null 2>&1 && herdr-app status >/dev/null 2>&1; then
-  # terminal.keep brings the new tab to the front; note the tab the owner is on and go back to it, so a worker opens in the background.
-  shown=$(herdr-app status 2>/dev/null | jq -r '.tab // empty')
-  if herdr-app 'do' terminal.keep "{\"terminal\":\"$addr\",\"place\":\"tab\"}" >/dev/null 2>&1; then
-    # The tab id is the terminal's herdr.tab label; without it the tab keeps its number.
-    tab=$(hc get "$addr" --json | jq -r '.labels["herdr.tab"] // empty')
-    [[ -z $tab ]] || herdr-app 'do' tab.rename "$(jq -nc --arg n "${tabname:-${name:-$template}}" --arg t "$tab" '{id:$t,name:$n}')" >/dev/null 2>&1 || true
-    [[ -z $shown || $shown == "$tab" ]] || herdr-app 'do' tab.select "$(jq -nc --arg t "$shown" '{id:$t}')" >/dev/null 2>&1 || true
-  fi
-fi
+place_tab
 
 echo "target=$addr terminal=$addr session=${name:-} template=$template"
 if [[ $replace -eq 1 ]]; then echo "close: hc kill $old"; fi
