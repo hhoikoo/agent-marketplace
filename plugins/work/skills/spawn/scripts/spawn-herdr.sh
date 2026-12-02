@@ -226,10 +226,13 @@ hc label "$addr" "work.state=running" >/dev/null || true
 
 # Background tab in the master's space, when the Herdr app is running; the terminal works without it.
 if [[ $replace -eq 0 ]] && command -v herdr-app >/dev/null 2>&1 && herdr-app status >/dev/null 2>&1; then
+  # terminal.keep brings the new tab to the front; note the tab the owner is on and go back to it, so a worker opens in the background.
+  shown=$(herdr-app status 2>/dev/null | jq -r '.tab // empty')
   if herdr-app 'do' terminal.keep "{\"terminal\":\"$addr\",\"place\":\"tab\"}" >/dev/null 2>&1; then
     # The tab id is the terminal's herdr.tab label; without it the tab keeps its number.
     tab=$(hc get "$addr" --json | jq -r '.labels["herdr.tab"] // empty')
     [[ -z $tab ]] || herdr-app 'do' tab.rename "$(jq -nc --arg n "${tabname:-${name:-$template}}" --arg t "$tab" '{id:$t,name:$n}')" >/dev/null 2>&1 || true
+    [[ -z $shown || $shown == "$tab" ]] || herdr-app 'do' tab.select "$(jq -nc --arg t "$shown" '{id:$t}')" >/dev/null 2>&1 || true
   fi
 fi
 
