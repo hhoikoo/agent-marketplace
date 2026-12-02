@@ -2,7 +2,7 @@
 name: orchestrate
 description: Runs this session as the master of a project spread over several sessions. Starts worker sessions (Claude Code, Codex or agy) as Herdr terminals, or Claude Code workers in tmux windows when Herdr is absent, limits how many run at once, lends out VMs and hardware, sends each worker message to a handler subagent, and hands sessions over with /work:handover. Use when the user says "orchestrate", "be the master" or "spawn workers", or starts the session from a master handover prompt.
 compatibility: Claude Code with Herdr (hc, jq) or tmux (the tmux path uses ListAgents and SendMessage)
-allowed-tools: Bash(${CLAUDE_SKILL_DIR}/../spawn/scripts/spawn.sh *) Bash(${CLAUDE_SKILL_DIR}/../spawn/scripts/rename-self.sh *) Bash(tmux display *) Bash(tmux send-keys *) Bash(tmux kill-window *) Bash(mktemp *) Bash(${CLAUDE_SKILL_DIR}/../spawn/scripts/label-self.sh *) Bash(${CLAUDE_SKILL_DIR}/scripts/*) Bash(hc *)
+allowed-tools: Bash(${CLAUDE_SKILL_DIR}/../spawn/scripts/spawn.sh *) Bash(${CLAUDE_SKILL_DIR}/../spawn/scripts/rename-self.sh *) Bash(tmux display *) Bash(tmux send-keys *) Bash(tmux kill-window *) Bash(mktemp *) Bash(${CLAUDE_SKILL_DIR}/../spawn/scripts/label-self.sh *) Bash(${CLAUDE_SKILL_DIR}/scripts/*) Bash(hc ls) Bash(hc ls *) Bash(hc get *) Bash(hc read *) Bash(hc wait *) Bash(hc keys *) Bash(hc label *) Bash(hc kill *) Bash(hc rm *) Bash(hc templates) Bash(hc templates *) Bash(hc server status)
 ---
 
 # Orchestrate
