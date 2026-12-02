@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests for the Herdr helper scripts of the work plugin: report.sh (retry, backoff, fallback),
+# Tests for the Herdr helper scripts of the work plugin: report.sh (retry, backoff, fallback, pending report), send.sh,
 # set-resume.sh (plain and wrapper templates), the SessionStart hook (top level, nested, outside
 # Herdr), workers.sh (found by label) and spawn-herdr.sh (names, quoting, remote kickoff).
 # Needs a scratch Herdr core, set up as in backends.sh; it never touches the default one:
@@ -123,6 +123,50 @@ out=$(PATH=$stub:$PATH SEND_RC=9 SEND_OK_FROM=2 HC_TERMINAL_ID=$wk REPORT_TRIES=
 rc=$?
 check "report path delivered: exit 0" eq "$rc" 0
 check "report path delivered: reported label cleared" eq "$(label "$wk" work.state)" ""
+check "report path delivered: pending path cleared" eq "$(label "$wk" work.report)" ""
+
+hc kill "$m" >/dev/null 2>&1; hc rm "$m" >/dev/null 2>&1 # the stub tests are done with their master
+# An undelivered report stays pending, and the next delivered message carries its path.
+: >"$tmp/sends.log"
+rm -f "$rdir"/*
+PATH=$stub:$PATH SEND_RC=9 HC_TERMINAL_ID=$wk REPORT_TRIES=1 REPORT_DIR=$rdir "$report" "first report" >/dev/null 2>&1
+pend=$(label "$wk" work.report)
+check "report pending: label names the report file" bash -c "[[ $(label "$wk" work.state) == reported && -f '$pend' ]] && grep -qx 'first report' '$pend'"
+PATH=$stub:$PATH SEND_RC=9 HC_TERMINAL_ID=$wk REPORT_TRIES=1 REPORT_DIR=$rdir "$report" "failed again" >/dev/null 2>&1
+check "report pending: a failed send keeps the label and the pointer" bash -c "[[ $(label "$wk" work.state) == reported ]] && grep -q -- 'failed again' '$(label "$wk" work.report)' && grep -qF -- '$pend' '$(label "$wk" work.report)'"
+pend=$(label "$wk" work.report)
+m5=$(mk tsw-master5 work.role=master work.project=tsr -- "$fake" task)
+sleep 1.5
+HC_TERMINAL_ID=$wk REPORT_TRIES=2 REPORT_PAUSE=1 REPORT_DIR=$rdir "$report" "later report" >/dev/null 2>&1
+rc=$?
+sleep 1
+check "report pending: delivered, exit 0" eq "$rc" 0
+check "report pending: the message carries the earlier report path" bash -c "hc read $m5 --lines 0 | tr -d '\n' | grep -qF -- 'later report (earlier undelivered report: $pend'"
+check "report pending: both labels cleared after delivery" bash -c "[[ -z '$(label "$wk" work.state)' && -z '$(label "$wk" work.report)' ]]"
+hc kill "$m5" >/dev/null 2>&1; hc rm "$m5" >/dev/null 2>&1
+m5=$(mk tsw-master6 work.role=master work.project=tsr -- "$fake" task)
+sleep 1.5
+HC_TERMINAL_ID=$wk REPORT_TRIES=2 REPORT_PAUSE=1 REPORT_DIR=$rdir "$report" "clean report" >/dev/null 2>&1
+sleep 1
+check "report without a pending one: message has no earlier path" bash -c "hc read $m5 --lines 0 | grep -q 'got: clean report' && ! hc read $m5 --lines 0 | grep -q 'earlier undelivered'"
+hc kill "$m5" >/dev/null 2>&1; hc rm "$m5" >/dev/null 2>&1
+
+# ---- send.sh ----------------------------------------------------------------------------------
+send=$skills/orchestrate/scripts/send.sh
+sm=$(mk tsw-smaster -- "$fake" task)
+sleep 1.5
+check "send.sh: delivers a message that starts with dashes as text" bash -c "'$send' $sm '--- hello --force' && sleep 1 && hc read $sm --lines 0 | grep -qF 'got: --- hello --force'"
+: >"$tmp/sends.log"
+check "send.sh: passes the target and the message after --" bash -c "PATH=$stub:\$PATH SEND_RC=0 '$send' tX 'hi there'; grep -qx 'send tX -- hi there' '$tmp/sends.log'"
+check "send.sh: --force before the target is refused" bash -c "! '$send' --force $sm hi 2>/dev/null"
+check "send.sh: --force as the target is refused" bash -c "[[ \$('$send' --force hi >/dev/null 2>&1; echo \$?) -eq 2 ]]"
+check "send.sh: --force as the message is refused" bash -c "[[ \$('$send' $sm --force >/dev/null 2>&1; echo \$?) -eq 2 ]]"
+check "send.sh: an extra option is refused" bash -c "[[ \$('$send' $sm hi -f >/dev/null 2>&1; echo \$?) -eq 2 ]]"
+check "send.sh: no arguments is a usage error" bash -c "[[ \$('$send' >/dev/null 2>&1; echo \$?) -eq 2 ]]"
+: >"$tmp/sends.log"
+PATH=$stub:$PATH "$send" --force tY hi >/dev/null 2>&1
+check "send.sh: a refused attempt never reaches hc" bash -c "[[ ! -s '$tmp/sends.log' ]]"
+hc kill "$sm" >/dev/null 2>&1; hc rm "$sm" >/dev/null 2>&1
 hc kill "$m" >/dev/null 2>&1; hc rm "$m" >/dev/null 2>&1
 hc kill "$wk" >/dev/null 2>&1; hc rm "$wk" >/dev/null 2>&1
 
