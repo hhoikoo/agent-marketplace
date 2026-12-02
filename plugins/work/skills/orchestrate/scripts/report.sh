@@ -4,9 +4,10 @@
 # Resolves the master by labels at the moment of sending (work.role=master, same work.project as
 # this terminal), so a successor master after a handover receives it. A working master gets the
 # message at once. A master that is blocked refuses it (exit 9), and during a handover no terminal
-# holds the label for a moment, so the send is retried with a growing pause. When every try fails,
-# the message is written to a report file, its path is sent once more, and this terminal is
-# labelled work.state=reported so the master finds it when it unblocks. Never uses --force.
+# holds the label for a moment, so only those two cases are retried, with a growing pause. Any other
+# hc error stops the retries at once. When the message is not delivered, it is written to a report
+# file, this terminal is labelled work.state=reported, and the path is sent once more; the label
+# is cleared again when that send succeeds, because the master has then been told. Never uses --force.
 # Env:
 #   REPORT_TRIES      sends before falling back (default: 6)
 #   REPORT_PAUSE      first pause in seconds, doubled each try (default: 2)
@@ -32,7 +33,7 @@ send() { # prints the exit code of the last attempt in $rc; empty target is rc 3
   m=$(find_master)
   if [[ -z $m ]]; then rc=3; return; fi
   set +e
-  hc send "$m" "$1" >/dev/null 2>&1
+  hc send "$m" -- "$1" >/dev/null 2>&1
   rc=$?
   set -e
 }
@@ -44,6 +45,7 @@ rc=1
 for ((i = 1; i <= tries; i++)); do
   send "$msg"
   [[ $rc -eq 0 ]] && { echo "delivered on try $i"; exit 0; }
+  [[ $rc -eq 9 || $rc -eq 3 ]] || break # retry only a blocked master (9) or the gap with no master (3)
   [[ $i -lt $tries ]] && sleep $((pause * (1 << (i - 1))))
 done
 
@@ -51,6 +53,10 @@ out=${file:-${REPORT_DIR:-${TMPDIR:-/tmp}}/report-$term-$(date +%s).md}
 [[ -n $file ]] || printf '%s\n' "$msg" >"$out"
 hc label "$term" work.state=reported >/dev/null
 send "Report file for $term: $out (the send of the message itself was refused or found no master, last exit $rc)"
-[[ $rc -eq 0 ]] && { echo "master unreachable by message; delivered the path $out"; exit 0; }
+if [[ $rc -eq 0 ]]; then
+  hc label "$term" work.state= >/dev/null || true
+  echo "master unreachable by message; delivered the path $out"
+  exit 0
+fi
 echo "no delivery (last exit $rc); report in $out, work.state=reported set" >&2
 exit 1
