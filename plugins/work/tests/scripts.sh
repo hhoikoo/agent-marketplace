@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests for the Herdr helper scripts of the work plugin: report.sh (retry, backoff, fallback, pending report), send.sh,
+# Tests for the Herdr helper scripts of the work plugin: report.sh (retry, backoff, fallback, pending report), send.sh, broadcast.sh,
 # set-resume.sh (plain and wrapper templates), the SessionStart hook (top level, nested, outside
 # Herdr), workers.sh (found by label) and spawn-herdr.sh (names, quoting, remote kickoff).
 # Needs a scratch Herdr core, set up as in backends.sh; it never touches the default one:
@@ -169,6 +169,50 @@ check "send.sh: a refused attempt never reaches hc" bash -c "[[ ! -s '$tmp/sends
 hc kill "$sm" >/dev/null 2>&1; hc rm "$sm" >/dev/null 2>&1
 hc kill "$m" >/dev/null 2>&1; hc rm "$m" >/dev/null 2>&1
 hc kill "$wk" >/dev/null 2>&1; hc rm "$wk" >/dev/null 2>&1
+
+# ---- broadcast.sh -----------------------------------------------------------------------------
+bc=$skills/orchestrate/scripts/broadcast.sh
+b1=$(mk tsb-w1 work.role=worker work.project=tsb -- "$fake" task)
+b2=$(mk tsb-w2 work.role=worker work.project=tsb -- "$fake" task)
+b3=$(mk tsb-blocked work.role=worker work.project=tsb -- "$tmp/blocked-master.sh")
+b4=$(mk tsb-other work.role=worker work.project=tsb-other -- "$fake" task)
+bm=$(mk tsb-master work.role=master work.project=tsb -- "$fake" task)
+sleep 1.5
+out=$("$bc" work.role=worker,work.project=tsb '--- all hands --force' 2>&1)
+rc=$?
+sleep 1
+check "broadcast: two workers delivered, one blocked: exit 9" eq "$rc" 9
+check "broadcast: report names each target" bash -c "grep -qx '$b1 delivered' <<<'$out' && grep -qx '$b2 delivered' <<<'$out' && grep -qx '$b3 blocked' <<<'$out'"
+check "broadcast: a message starting with dashes arrives as text in both workers" bash -c "hc read $b1 --lines 0 | grep -qF 'got: --- all hands --force' && hc read $b2 --lines 0 | grep -qF 'got: --- all hands --force'"
+check "broadcast: other project and the master got nothing" bash -c "! hc read $b4 --lines 0 | grep -q 'got:' && ! hc read $bm --lines 0 | grep -q 'got:'"
+check "broadcast: the blocked worker got nothing" bash -c "! hc read $b3 --lines 0 | grep -q 'got:'"
+out=$(HC_TERMINAL_ID=$b1 "$bc" work.role=worker,work.project=tsb 'second' 2>&1)
+sleep 1
+check "broadcast: the caller is excluded" bash -c "! grep -q '$b1' <<<'$out' && grep -qx '$b2 delivered' <<<'$out' && ! hc read $b1 --lines 0 | grep -q 'got: second'"
+out=$("$bc" work.role=worker,work.project=tsb,work.state=nothing 'x' 2>&1)
+rc=$?
+check "broadcast: an empty match is an error (exit 3, clear message)" bash -c "[[ $rc -eq 3 && '$out' == *'no terminal matches'* ]]"
+out=$(HC_TERMINAL_ID=$bm "$bc" work.role=master,work.project=tsb 'x' 2>&1)
+rc=$?
+check "broadcast: matching only the caller is an empty match" eq "$rc" 3
+hc kill "$b3" >/dev/null 2>&1; hc rm "$b3" >/dev/null 2>&1
+out=$("$bc" work.role=worker,work.project=tsb 'all fine' 2>&1)
+rc=$?
+check "broadcast: all delivered: exit 0" eq "$rc" 0
+: >"$tmp/sends.log"
+PATH=$stub:$PATH SEND_RC=4 "$bc" work.role=worker,work.project=tsb 'will fail' >"$tmp/bc.out" 2>&1
+rc=$?
+check "broadcast: a failed send is reported and exits 1" bash -c "[[ $rc -eq 1 ]] && grep -q 'failed (4)' '$tmp/bc.out' && grep -q -- ' -- will fail' '$tmp/sends.log'"
+for bad in "--force x" "x --force" "work.role=worker -f" "--label y"; do
+  : >"$tmp/sends.log"
+  # shellcheck disable=SC2086
+  PATH=$stub:$PATH "$bc" $bad >/dev/null 2>&1
+  rc=$?
+  check "broadcast: refuses '$bad' with exit 2 and no send" bash -c "[[ $rc -eq 2 && ! -s '$tmp/sends.log' ]]"
+done
+check "broadcast: a selector without key=value is a usage error" bash -c "[[ \$('$bc' worker hi >/dev/null 2>&1; echo \$?) -eq 2 ]]"
+check "broadcast: no arguments is a usage error" bash -c "[[ \$('$bc' >/dev/null 2>&1; echo \$?) -eq 2 ]]"
+for t in "$b1" "$b2" "$b4" "$bm"; do hc kill "$t" >/dev/null 2>&1; hc rm "$t" >/dev/null 2>&1; done
 
 # ---- set-resume.sh ----------------------------------------------------------------------------
 cat >"$tmp/launcher" <<'EOS'
