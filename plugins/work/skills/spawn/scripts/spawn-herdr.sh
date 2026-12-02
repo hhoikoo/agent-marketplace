@@ -103,13 +103,24 @@ for v in ORCH_ROLE HANDOVER_PERCENT; do
 done
 [[ -n $role ]] && envs+=("ORCH_ROLE=$role")
 envs+=(${extra_env[@]+"${extra_env[@]}"})
+# POSIX single quotes: the command runs under plain sh, which has no $'...' form for newlines.
+shq() { local q="'"; printf "'%s'" "${1//$q/$q\\$q$q}"; }
 envstr=""
-for e in "${envs[@]}"; do envstr+=" $(printf %q "$e")"; done
+for e in "${envs[@]}"; do envstr+=" $(shq "$e")"; done
 
 kickoff="Read $prompt_file and follow it exactly."
 if [[ -n $machine ]]; then
-  # The prompt file is on this machine, not on the other one, so the prompt itself is the task.
-  kickoff=$(cat "$prompt_file")
+  # The prompt file is on this machine, not on the other one. Copy it over and name the copy, so
+  # the kickoff stays short and can never start with a dash that the agent would read as an option.
+  # If the copy fails, the prompt itself is the task, introduced by a word so it cannot start with
+  # a dash, as long as it fits an argument.
+  remote_file=/tmp/work-prompt-$$-$(date +%s).md
+  if hc file write --on "$machine" "$remote_file" <"$prompt_file" >/dev/null 2>&1; then
+    kickoff="Read $remote_file and follow it exactly."
+  else
+    [[ $(wc -c <"$prompt_file") -le 100000 ]] || die "could not copy $prompt_file to $machine and it is too long to pass as an argument"
+    kickoff="Your task:"$'\n'"$(cat "$prompt_file")"
+  fi
 fi
 if [[ $replace -eq 1 ]]; then
   claim=""
@@ -121,11 +132,15 @@ hcname=""
 if [[ -n $name ]]; then
   hcname=$(tr '[:upper:]' '[:lower:]' <<<"$name" | tr -c 'a-z0-9_\n-' '-' | cut -c1-32)
   # Names are unique among live terminals: add the next free number.
-  if hc ls --json | jq -e --arg n "$hcname" '.terminals[] | select(.name == $n)' >/dev/null 2>&1; then
-    base=$(cut -c1-29 <<<"$hcname")
-    for i in 2 3 4 5 6 7 8 9; do
-      hc ls --json | jq -e --arg n "$base-$i" '.terminals[] | select(.name == $n)' >/dev/null 2>&1 || { hcname="$base-$i"; break; }
+  taken=$(hc ls --json 2>/dev/null | jq -r '.terminals[].name // empty' 2>/dev/null || true)
+  if grep -qxF -- "$hcname" <<<"$taken"; then
+    base=$(cut -c1-28 <<<"$hcname")
+    found=""
+    for i in $(seq 2 99); do
+      grep -qxF -- "$base-$i" <<<"$taken" || { found="$base-$i"; break; }
     done
+    [[ -n $found ]] || die "99 live terminals already use the name $hcname; give --name a different one"
+    hcname=$found
   fi
 fi
 

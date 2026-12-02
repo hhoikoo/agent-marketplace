@@ -61,7 +61,7 @@ In a Herdr terminal the same `spawn.sh` command starts the session as a Herdr te
 |---|---|
 | `--template <name>` | an `hc` template (`claude-opus`, `claude-sonnet`, `codex`, `agy`, or a host's own); the template's command fixes the model, so `--model` only picks the default (`sonnet` or `haiku` gives `claude-sonnet`, anything else `claude-opus`). `--launcher <name>` is accepted as the same thing. Pick one with `hc templates`, following its `use_for` and `avoid_for` |
 | `--role`, `--project`, `--unit` | labels `work.role` (default `$ORCH_ROLE`), `work.project` (default: this terminal's label), `work.unit` |
-| `--machine <name>` | run on a Herdr machine; default: `default_machine` in `${XDG_CONFIG_HOME:-$HOME/.config}/agent-marketplace/work/config.json` (an untracked file; `local` or missing means this machine). On another machine the prompt text itself is the first task, because the prompt file is not there |
+| `--machine <name>` | run on a Herdr machine; default: `default_machine` in `${XDG_CONFIG_HOME:-$HOME/.config}/agent-marketplace/work/config.json` (an untracked file; `local` or missing means this machine). On another machine the prompt file is copied there with `hc file write` and the first task names the copy; if the copy fails, the prompt text itself is the first task (up to 100000 bytes) |
 | `--tab-name <name>` | tab name (default: the session name) |
 | `--replace`, `--terminal <t>` | take over this terminal (or `<t>`) instead of opening a new tab |
 
