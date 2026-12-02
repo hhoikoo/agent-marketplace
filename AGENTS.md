@@ -10,6 +10,7 @@ claude plugin test plugins/work          # hook tests (nudge)
 claude plugin test plugins/slash-menu
 shellcheck plugins/*/skills/*/scripts/*.sh plugins/work/hooks/*.sh plugins/work/tests/*.sh
 plugins/work/tests/backends.sh           # scripted launch, replace and close per backend; needs the scratch setup below
+plugins/work/tests/scripts.sh            # report.sh, set-resume.sh, the SessionStart hook, workers.sh, spawn-herdr.sh; same scratch setup
 npx skills@latest add . --list           # skills discovery as npx skills sees it
 ```
 
