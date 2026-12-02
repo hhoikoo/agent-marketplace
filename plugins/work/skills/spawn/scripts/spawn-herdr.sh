@@ -22,7 +22,7 @@
 # For Codex the wait also answers its startup dialogs: Esc for hooks review and the update prompt (hooks are never trusted, the update never chosen), "Use existing model" for the model notice.
 # Workers (role worker) start with --keep and --outlive-parent. Without --replace the terminal is
 # also given a background tab in the master's space when the Herdr app is running.
-# Inherited by default: ORCH_ROLE and HANDOVER_PERCENT when set. The new session gets SPAWN_NAME,
+# Inherited by default: ORCH_ROLE and HANDOVER_PERCENT when set. A session on this machine also gets WORK_MSG, the absolute path of the plugin's work-msg command. The new session gets SPAWN_NAME,
 # SPAWN_MODEL and SPAWN_TEMPLATE, so its own successor inherits them.
 # Env:
 #   SPAWN_SETTLE          seconds to wait for the session to get past start-up (default: 60); on a timeout the terminal still gets its tab, work.state=stalled, the screen is printed and the exit code is 1
@@ -98,6 +98,9 @@ if [[ -z $machine && -f $cfg ]]; then machine=$(jq -r '.default_machine // empty
 
 # Env travels in the command, because a template's command line is the only place it can go.
 envs=("SPAWN_TEMPLATE=$template")
+# One stable path to the messaging command for agents whose shell has no plugin bin folder on PATH (Codex, agy); only for a session on this machine, where the path exists.
+work_msg=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../bin" 2>/dev/null && pwd -P)/work-msg
+[[ -z $machine && -x $work_msg ]] && envs+=("WORK_MSG=$work_msg")
 [[ -n $name ]] && envs+=("SPAWN_NAME=$name")
 for v in ORCH_ROLE HANDOVER_PERCENT; do
   [[ -n ${!v:-} ]] && envs+=("$v=${!v}")

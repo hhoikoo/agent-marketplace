@@ -67,7 +67,7 @@ In a Herdr terminal the same `spawn.sh` command starts the session as a Herdr te
 
 How a Herdr session starts:
 - The session is a kept terminal (`--keep`) started with `hc run --bg`, with the kickoff ("Read <prompt-file> and follow it exactly.") as its first task. A worker (`--role worker`) also starts with `--outlive-parent`, so it survives a master handover.
-- `ORCH_ROLE`, `HANDOVER_PERCENT`, `SPAWN_NAME`, `SPAWN_TEMPLATE` and any `--env K=V` travel as `env K=V` in the command. They are also labels: `work.role`, `work.project`, `work.unit`, `work.name`, `work.template`, and `work.state` (`starting`, then `running`, or `stalled` after a start-up timeout).
+- `ORCH_ROLE`, `HANDOVER_PERCENT`, `SPAWN_NAME`, `SPAWN_TEMPLATE`, `WORK_MSG` (the absolute path of the plugin's `work-msg`, for sessions on this machine) and any `--env K=V` travel as `env K=V` in the command. They are also labels: `work.role`, `work.project`, `work.unit`, `work.name`, `work.template`, and `work.state` (`starting`, then `running`, or `stalled` after a start-up timeout).
 - The script answers the folder-trust dialog (Claude: Down, then Enter once "Yes" is selected; Antigravity: Enter) unless `SPAWN_TRUST_ACCEPT=0`, and waits up to `SPAWN_SETTLE` seconds for the agent to report a status. For Codex the wait also answers its startup dialogs, which show a null status: Esc for "Hooks need review" (hooks stay untrusted and run without) and for the update prompt (never "Update now"), and "Use existing model" for the model notice; any other dialog is left alone. If the agent never reports a status within `SPAWN_SETTLE` seconds, the terminal is kept, gets its tab, is labelled `work.state=stalled`, the script prints the last lines of its screen and `target=... state=stalled`, and exits 1: look at it with `hc read <terminal>`, answer what it shows, and relabel it `work.state=running`.
 - When the Herdr app is running, the terminal is given a background tab in the master's space and the tab is named. Without the app it stays a terminal that `hc` addresses.
 - It prints `target=<address> terminal=<address> session=<name> template=<name>`.
@@ -75,7 +75,7 @@ How a Herdr session starts:
 `--replace` in Herdr:
 1. The old terminal's `work.role` label is removed, so no lookup by label ever returns two masters. A failed start puts it back.
 2. The successor starts in the same tab (it gets the old terminal's `herdr.space` and `herdr.tab` labels) with no parent. Its kickoff tells it to run `hc label $HC_TERMINAL_ID work.role=<role>` before anything else.
-3. The script prints `close: hc kill <old terminal>`. Run it as your final tool call, with nothing after it, once everything else is done. Between steps 1 and 2 a worker's report finds no master and retries; see `/work:orchestrate`.
+3. The script prints `close: hc kill <old terminal>`. Run it as your final tool call, with nothing after it, once everything else is done. Between steps 1 and 2 a worker's report finds no master and is queued for the successor by `work-msg`; see `/work:orchestrate`.
 
 Name this session in Herdr with `${CLAUDE_SKILL_DIR}/scripts/label-self.sh <name> [key=value ...]` instead of `rename-self.sh`: it sets `work.name` (and the extra labels) at once and renames the tab when the app runs. It needs no waiting and no end of turn. Read labels with `hc get <terminal>`, because `hc ls` does not print them.
 

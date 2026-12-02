@@ -2,7 +2,7 @@
 
 `<scripts>` below is the master's orchestrate scripts folder, given as an absolute path when the master wrote this prompt.
 
-- Report only to the master, with `<scripts>/report.sh "<message>"`; add `--file <path>` when the result is long and put the path in the message. The script finds the current master by label at that moment, retries while the master is blocked or being replaced, and falls back to a report file. Never use `hc send --force`. Budget: one message on start, one per lease request, one on done or blocked.
+- Report only to the master, with `work-msg report -- "<message>"`; add `--file <path>` before the `--` when the result is long. If your shell does not find `work-msg`, run it as `"$WORK_MSG"`. The command finds the current master by label at that moment. When the master is blocked or being replaced, it queues the report in a background terminal that delivers it once, to whoever is master then, and prints `queued <id>`; do not resend it. Never use `hc send --force`. Budget: one message on start, one per lease request, one on done or blocked.
 - Ask the user nothing directly: questions go to the master the same way. Message only the master, and leave closing your terminal to it.
 - Work in your own worktree at `<repo>/.claude/worktrees/<unit>` (or `git worktree add`). Leave the owner's main checkout untouched.
 - Run the repo's gates before reporting done. Leave merging, marking a PR ready and pushing to protected branches to the master's handler.

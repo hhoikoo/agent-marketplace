@@ -59,7 +59,7 @@ herdr_tests() {
   check "launch: kickoff names the prompt file" grep -qF "Read $prompt and follow it exactly" "$tmp/screen.txt"
 
   # Report: the worker finds the master by label and the master receives it.
-  HC_TERMINAL_ID=$w "$scripts/orchestrate/scripts/report.sh" "unit u1 done" >/dev/null 2>&1
+  HC_TERMINAL_ID=$w "$here/../bin/work-msg" report -- "unit u1 done" >/dev/null 2>&1
   hc read "$m" --lines 20 >"$tmp/master.txt" 2>&1
   check "report: master receives the worker's message" grep -q 'unit u1 done' "$tmp/master.txt"
 
