@@ -1,0 +1,321 @@
+#!/usr/bin/env bash
+# work-msg: messages between Herdr terminals of the work plugin, with queued delivery.
+# Usage:
+#   work-msg report [--file <path>] -- <message>          worker to its master
+#   work-msg send --to <target> -- <message>               one terminal
+#   work-msg broadcast --to <selector> -- <message>        every match except the caller
+#   work-msg workers [--project <p>] [--state <s>]         workers of a project, found by label
+#   work-msg queue [ls [--project <p>] [--all-projects]]   list queued messages
+#   work-msg queue rm <id> | --finished                    cancel one, or clear delivered and failed ones
+# A target is a terminal name, an address (t7, machine/t7) or a label selector key=value[,key=value]. send takes a selector only when it matches one terminal; broadcast takes any selector. The message always goes after --, so text that starts with dashes arrives as text; several words after -- are joined with spaces. --force and -f before the -- are refused and nothing is ever sent with hc's --force. Nothing is ever sent to the calling terminal: send and report refuse it, broadcast skips it.
+# report finds its master at the moment of sending: the terminal labelled work.role=master with the same work.project as the caller, so a successor master after a handover gets it.
+# Output: one line per target, <address> delivered, <address> queued <id> or <address> failed (<rc>). A report with no master at that moment prints master:<project> queued <id>.
+# Queued delivery: when hc send refuses because the target is blocked (hc exit 9), or a report finds no master, work-msg starts one kept background terminal named wq-<id>, labelled work.role=queue, work.queue=<id>, work.queue.target, work.queue.from and work.queue.state=waiting, and returns. That terminal follows the target with hc events (no polling and no retries), sends the message once the target is no longer blocked, then sets work.queue.state=delivered and exits. If the target finishes or is removed it sets work.queue.state=failed with work.queue.reason and exits with 1. For a report it follows whichever terminal holds work.role=master for the project, so a successor receives it. The terminal has no parent, so it outlives the sender. A message delivered from the queue starts with "(queued, from <address> <name>) ". Finished entries stay in the queue list until work-msg queue rm removes them.
+# Exit (summary of a send, report or broadcast): 0 every target delivered; 1 at least one failed; 9 none failed but at least one queued; 2 usage error, --force, or a send to the calling terminal; 3 no terminal matches the target. queue rm exits 3 for an unknown id. Failure takes precedence over queued.
+# Needs hc and jq; bash 3.2 compatible. Inside a Herdr terminal $HC_TERMINAL_ID names the sender; report and workers without --project need it.
+set -uo pipefail
+
+self_path=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/$(basename "${BASH_SOURCE[0]}")
+
+usage() { sed -n '2,/^# Needs hc/p' "$self_path" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+die() { echo "work-msg: $*" >&2; exit "${2:-2}"; }
+need_tools() {
+  command -v hc >/dev/null || die "hc is not installed" 1
+  command -v jq >/dev/null || die "jq is required" 1
+}
+
+self_addr=""
+self_name=""
+self_project=""
+load_self() {
+  [[ -n ${HC_TERMINAL_ID:-} ]] || return 0
+  local rec
+  rec=$(hc get "$HC_TERMINAL_ID" --json 2>/dev/null) || return 0
+  self_addr=$(jq -r '.address // empty' <<<"$rec")
+  self_name=$(jq -r '.labels["work.name"] // .name // empty' <<<"$rec")
+  self_project=$(jq -r '.labels["work.project"] // empty' <<<"$rec")
+}
+
+# Parse the part after the options: needs "--" first, then the message words.
+msg=""
+take_message() { # take_message <args after the subcommand's options, starting at --> ; sets msg
+  [[ ${1:-} == -- ]] || die "the message goes after --, for example: work-msg $sub ${to_hint:-}-- <message>"
+  shift
+  [[ $# -gt 0 ]] || die "empty message"
+  msg="$*"
+  [[ -n ${msg//[[:space:]]/} ]] || die "empty message"
+}
+refuse_force() { # refuse_force <word>
+  case $1 in --force | -f) die "--force is not allowed" ;; esac
+}
+
+# Resolve a target spec to addresses, one per line. Returns 1 when hc ls fails.
+resolve() {
+  local spec=$1 q=() p parts
+  if [[ $spec == *=* ]]; then
+    IFS=, read -ra parts <<<"$spec"
+    for p in "${parts[@]}"; do
+      [[ $p == ?*=* ]] || die "'$p' is not a key=value label"
+      q+=(--label "$p")
+    done
+    hc ls --json "${q[@]}" | jq -r '.terminals[].address'
+  else
+    { hc get "$spec" --json 2>/dev/null || true; } | jq -r '.address // empty'
+  fi
+}
+
+find_master() { # find_master <project>
+  local q=(--label work.role=master)
+  [[ -n $1 ]] && q+=(--label "work.project=$1")
+  hc ls --json "${q[@]}" 2>/dev/null | jq -r '[.terminals[].address] | sort | first // empty'
+}
+
+new_id() { LC_ALL=C tr -dc 'a-z0-9' </dev/urandom 2>/dev/null | head -c 6; }
+
+# enqueue <kind addr|master> <target> <label target text>: starts the waiting terminal, prints its id
+enqueue() {
+  local kind=$1 target=$2 id out rc
+  id=$(new_id)
+  out=$(hc run --bg --keep --no-parent --no-notify --json --name "wq-$id" \
+    --label work.role=queue --label "work.queue=$id" --label "work.queue.state=waiting" \
+    --label "work.queue.target=$kind:$target" --label "work.queue.from=${self_addr:-none}" \
+    ${self_project:+--label "work.project=$self_project"} \
+    -- "$self_path" _wait "$id" "$kind" "$target" "${self_addr:-}" "${self_name:-}" -- "$msg" 2>&1)
+  rc=$?
+  if [[ $rc -ne 0 ]]; then
+    echo "work-msg: could not start the queue terminal (hc exit $rc): $out" >&2
+    return "$rc"
+  fi
+  echo "$id"
+}
+
+d_count=0 q_count=0 f_count=0
+# send_to <address> [<queue kind> <queue target>]: one send, prints one result line; a refused send is queued for the address, or for the given kind and target
+send_to() {
+  local addr=$1 out rc id qkind=${2:-addr} qtarget=${3:-$1}
+  out=$(hc send "$addr" -- "$msg" 2>&1)
+  rc=$?
+  case $rc in
+    0) echo "$addr delivered"; d_count=$((d_count + 1)) ;;
+    9)
+      if id=$(enqueue "$qkind" "$qtarget"); then
+        echo "$addr queued $id"; q_count=$((q_count + 1))
+      else
+        echo "$addr failed ($?)"; f_count=$((f_count + 1))
+      fi
+      ;;
+    *) echo "$addr failed ($rc)"; echo "work-msg: $out" >&2; f_count=$((f_count + 1)) ;;
+  esac
+}
+summary_exit() {
+  [[ $f_count -eq 0 ]] || exit 1
+  [[ $q_count -eq 0 ]] || exit 9
+  exit 0
+}
+
+cmd_send() { # send | broadcast
+  local to=""
+  while [[ $# -gt 0 ]]; do
+    case $1 in
+      --to) [[ $# -ge 2 ]] || die "--to needs a target"; to=$2; shift 2 ;;
+      --) break ;;
+      *) refuse_force "$1"; die "unexpected argument '$1'; the message goes after --" ;;
+    esac
+  done
+  [[ -n $to ]] || die "--to is required"
+  refuse_force "$to"
+  [[ $to != -* ]] || die "the target must be a name, an address or key=value labels, not an option"
+  to_hint="--to $to "
+  take_message "$@"
+  load_self
+  local found addrs=() a
+  found=$(resolve "$to") || die "hc ls failed" 1
+  while IFS= read -r a; do
+    [[ -n $a && $a != "$self_addr" ]] && addrs+=("$a")
+  done <<<"$found"
+  if [[ ${#addrs[@]} -eq 0 ]]; then
+    if [[ $sub == send && -n $found ]]; then die "refusing to send to the calling terminal"; fi
+    die "no terminal matches $to${self_addr:+ (the calling terminal is excluded)}" 3
+  fi
+  if [[ $sub == send && ${#addrs[@]} -gt 1 ]]; then
+    die "$to matches ${#addrs[@]} terminals (${addrs[*]}); use broadcast, or a more specific target"
+  fi
+  for a in "${addrs[@]}"; do send_to "$a"; done
+  [[ $sub == broadcast ]] && echo "broadcast: $d_count delivered, $q_count queued, $f_count failed of ${#addrs[@]}"
+  summary_exit
+}
+
+cmd_report() {
+  local file=""
+  while [[ $# -gt 0 ]]; do
+    case $1 in
+      --file) [[ $# -ge 2 ]] || die "--file needs a path"; file=$2; shift 2 ;;
+      --) break ;;
+      *) refuse_force "$1"; die "unexpected argument '$1'; the message goes after --" ;;
+    esac
+  done
+  take_message "$@"
+  [[ -n $file ]] && msg="$msg (details: $file)"
+  [[ -n ${HC_TERMINAL_ID:-} ]] || die "report must run inside a Herdr terminal (\$HC_TERMINAL_ID is not set)"
+  load_self
+  [[ -n $self_addr ]] || die "cannot read this terminal from hc" 1
+  local m id out rc
+  m=$(find_master "$self_project")
+  if [[ -n $m && $m == "$self_addr" ]]; then die "this terminal is the master; report goes to the master"; fi
+  if [[ -z $m ]]; then # a handover gap or no master yet: wait for one
+    if id=$(enqueue master "$self_project"); then
+      echo "master:${self_project:-any} queued $id"; q_count=1
+    else
+      echo "master:${self_project:-any} failed ($?)"; f_count=1
+    fi
+    summary_exit
+  fi
+  send_to "$m" master "$self_project" # a blocked master is followed by label, so a successor gets the report
+  summary_exit
+}
+
+cmd_workers() {
+  local project="" state="" have_project=0
+  while [[ $# -gt 0 ]]; do
+    case $1 in
+      --project) [[ $# -ge 2 ]] || die "--project needs a value"; project=$2; have_project=1; shift 2 ;;
+      --state) [[ $# -ge 2 ]] || die "--state needs a value"; state=$2; shift 2 ;;
+      *) die "unknown option '$1'" ;;
+    esac
+  done
+  if [[ $have_project -eq 0 ]]; then load_self; project=$self_project; fi
+  local q=(--label work.role=worker) addr
+  [[ -n $project ]] && q+=(--label "work.project=$project")
+  [[ -n $state ]] && q+=(--label "work.state=$state")
+  for addr in $(hc ls --json "${q[@]}" | jq -r '.terminals[].address'); do
+    hc get "$addr" --json | jq -r '[.address, (.labels["work.name"] // ""), (.labels["work.unit"] // ""), (.labels["work.state"] // ""), ((.status | if type == "object" then .state else . end) // "none")] | @tsv'
+  done
+}
+
+queue_addrs() { # queue_addrs [label...]: addresses of queue terminals, finished ones included
+  hc ls --all --json --label work.role=queue "$@" | jq -r '.terminals[].address'
+}
+
+cmd_queue() {
+  local action=${1:-ls}
+  [[ $# -gt 0 ]] && shift
+  case $action in
+    ls)
+      local project="" have_project=0 any=0 q addr now
+      while [[ $# -gt 0 ]]; do
+        case $1 in
+          --project) [[ $# -ge 2 ]] || die "--project needs a value"; project=$2; have_project=1; shift 2 ;;
+          --all-projects) any=1; shift ;;
+          *) die "unknown option '$1'" ;;
+        esac
+      done
+      if [[ $have_project -eq 0 && $any -eq 0 ]]; then load_self; project=$self_project; fi
+      q=()
+      [[ -n $project ]] && q+=(--label "work.project=$project")
+      now=$(date +%s)
+      for addr in $(queue_addrs ${q[@]+"${q[@]}"}); do
+        hc get "$addr" --json | jq -r --argjson now "$now" '
+          [ .labels["work.queue"],
+            ((.labels["work.queue.state"] // "waiting") + (if .labels["work.queue.reason"] then " (" + .labels["work.queue.reason"] + ")" else "" end)),
+            .labels["work.queue.from"],
+            .labels["work.queue.target"],
+            ((($now - (.created_ms / 1000 | floor)) | tostring) + "s"),
+            ((.argv | last) | gsub("[\t\n\r]"; " ") | .[0:80]) ] | @tsv'
+      done
+      ;;
+    rm)
+      [[ $# -eq 1 ]] || die "usage: work-msg queue rm <id> | --finished"
+      local addr st n=0
+      if [[ $1 == --finished ]]; then
+        for addr in $(queue_addrs); do
+          st=$(hc get "$addr" --json | jq -r '.state')
+          [[ $st == finished ]] || continue
+          hc rm "$addr" >/dev/null 2>&1 && n=$((n + 1))
+        done
+        echo "removed $n finished queue entries"
+        exit 0
+      fi
+      for addr in $(queue_addrs --label "work.queue=$1"); do
+        hc kill "$addr" >/dev/null 2>&1
+        hc rm "$addr" >/dev/null 2>&1 && n=$((n + 1))
+      done
+      [[ $n -gt 0 ]] || die "no queued message with id $1" 3
+      echo "removed $1"
+      ;;
+    *) die "unknown queue command '$action'" ;;
+  esac
+}
+
+# The waiting terminal: _wait <id> <addr|master> <target> <from addr> <from name> -- <message>
+cmd_wait() {
+  local id=$1 kind=$2 target=$3 from=$4 fname=$5 text
+  shift 5
+  [[ ${1:-} == -- ]] && shift
+  local who=${from:-unknown}
+  [[ -n $fname ]] && who="$who $fname"
+  text="(queued, from $who) $*"
+  [[ -n ${HC_TERMINAL_ID:-} ]] || die "_wait runs inside a Herdr terminal"
+  local fifo_dir fifo ev_pid="" line kind_ev addr out rc reason=""
+  fifo_dir=$(mktemp -d "${TMPDIR:-/tmp}/work-msg.XXXXXX") || exit 1
+  fifo=$fifo_dir/ev
+  mkfifo "$fifo" || exit 1
+  trap '[[ -n $ev_pid ]] && kill "$ev_pid" 2>/dev/null; rm -rf "${fifo_dir:?}"' EXIT
+  finish() { # finish <state> <reason> <exit code>
+    hc label "$HC_TERMINAL_ID" "work.queue.state=$1" ${2:+"work.queue.reason=$2"} ${addr:+"work.queue.to=$addr"} >/dev/null 2>&1
+    exit "$3"
+  }
+  local ev_args=()
+  if [[ $kind == addr ]]; then
+    ev_args=(--terminal "$target")
+  else
+    ev_args=(--label work.role=master)
+    [[ -n $target ]] && ev_args+=(--label "work.project=$target")
+  fi
+  hc events --json "${ev_args[@]}" >"$fifo" 2>/dev/null &
+  ev_pid=$!
+  exec 3<"$fifo"
+  addr=""
+  echo "waiting to deliver to $kind:$target"
+  # The first line is a snapshot, so a target that already left blocked is served at once and no change is missed between the check and the subscription.
+  while IFS= read -r -u 3 line; do
+    kind_ev=$(jq -r 'if .method == "event" then .params.type + ":" + (.params.data.status.state // "" | tostring) else "snapshot" end' <<<"$line" 2>/dev/null) || kind_ev=unknown
+    [[ $kind_ev == status:blocked ]] && continue
+    if [[ $kind == addr ]]; then
+      addr=$target
+    else
+      addr=$(find_master "$target")
+      [[ -n $addr ]] || continue # no master right now: wait for the next label event
+    fi
+    out=$(hc send "$addr" -- "$text" 2>&1)
+    rc=$?
+    case $rc in
+      0) echo "delivered to $addr"; finish delivered "" 0 ;;
+      9) ;; # still blocked
+      3 | 11)
+        if [[ $kind == addr ]]; then
+          if [[ $rc -eq 11 ]]; then reason="target-finished"; else reason="target-gone"; fi
+          echo "target $addr ended: $out"
+          finish failed "$reason" 1
+        fi
+        ;; # a master that vanished mid-handover: wait for the next one
+      *) echo "send failed (hc exit $rc): $out"; finish failed "send-failed-$rc" 1 ;;
+    esac
+  done
+  echo "event stream ended before delivery"
+  finish failed events-ended 1
+}
+
+sub=${1:-}
+[[ $# -gt 0 ]] && shift
+case $sub in
+  -h | --help | help | "") usage ;;
+esac
+need_tools
+case $sub in
+  report) cmd_report "$@" ;;
+  send | broadcast) cmd_send "$@" ;;
+  workers) cmd_workers "$@" ;;
+  queue) cmd_queue "$@" ;;
+  _wait) cmd_wait "$@" ;;
+  *) refuse_force "$sub"; die "unknown command '$sub'" ;;
+esac

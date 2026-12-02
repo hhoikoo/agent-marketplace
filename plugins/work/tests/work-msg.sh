@@ -1,0 +1,264 @@
+#!/usr/bin/env bash
+# Tests for plugins/work/bin/work-msg: delivery, queued delivery while the target is blocked, the queue surviving its sender, a target that ends while queued, a master replaced while a report is queued, broadcast with mixed targets, label and name targets, refused --force, the caller excluded, dashes in messages, queue ls and queue rm, workers.
+# Needs a scratch Herdr core, set up as in backends.sh; it never touches the default one:
+#   export HC_SESSION=<scratch name> XDG_CONFIG_HOME=<short scratch dir>/config XDG_STATE_HOME=... XDG_DATA_HOME=... XDG_CACHE_HOME=...
+#   env -u TMUX -u TMUX_PANE hc server start      # also unset CLAUDE_* and HC_* first
+#   plugins/work/tests/work-msg.sh
+# Agents are fake: they report status with OSC 7501 and echo what they receive. Exit 0 when every check passes.
+# shellcheck disable=SC2016 # the dollar signs in single quotes are test data
+set -uo pipefail
+: "${HC_SESSION:?set HC_SESSION to a scratch core}" "${XDG_CONFIG_HOME:?set XDG_CONFIG_HOME to the scratch dir}"
+unset HC_TERMINAL_ID
+
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+wm=$here/../bin/work-msg
+fake=$here/fake-agent.sh
+fails=0 total=0
+tmp=$(cd "$(mktemp -d "${TMPDIR:-/tmp}/work-msg-test.XXXXXX")" && pwd -P)
+made="$tmp/made"
+: >"$made"
+mk() { # mk <name> [labels...] -- <command...>: a kept background terminal; prints its address
+  local n=$1 a=() addr
+  shift
+  while [[ $1 != -- ]]; do a+=(--label "$1"); shift; done
+  shift
+  addr=$(hc run --bg --keep --name "$n" ${a[@]+"${a[@]}"} -- "$@" | jq -r .address)
+  echo "$addr" | tee -a "$made"
+}
+check() { local n=$1; shift; total=$((total + 1)); if "$@" >/dev/null 2>&1; then echo "ok   $n"; else echo "FAIL $n"; fails=$((fails + 1)); fi; }
+eq() { [[ $1 == "$2" ]]; }
+label() { hc get "$1" --json | jq -r --arg k "$2" '.labels[$k] // ""'; }
+got() { hc read "$1" --lines 0 | tr -d '\n' | grep -qF -- "$2"; }
+export -f label got
+until_true() { # until_true <seconds> <command...>: waits for an event the test already caused, up to the limit
+  local limit=$1 t0=$SECONDS
+  shift
+  until "$@" >/dev/null 2>&1; do [[ $((SECONDS - t0)) -lt $limit ]] || return 1; sleep 0.3; done
+}
+kill_rm() { hc kill "$1" >/dev/null 2>&1; hc rm "$1" >/dev/null 2>&1; }
+cleanup() {
+  while read -r t; do kill_rm "$t"; done <"$made"
+  for a in $(hc ls --all --json --label work.role=queue | jq -r '.terminals[].address'); do kill_rm "$a"; done
+  rm -rf "${tmp:?}"
+}
+trap cleanup EXIT
+
+# A master that is blocked until a trigger file appears, then idle; it echoes what it receives.
+cat >"$tmp/blocked.sh" <<'EOS'
+#!/usr/bin/env bash
+printf '\033]7501;state=blocked\007'
+until [[ -e $1 ]]; do sleep 0.2; done
+printf '\033]7501;state=idle\007'
+while IFS= read -r line; do printf 'got: %s\n' "$line"; done
+EOS
+chmod +x "$tmp/blocked.sh"
+unblock() { : >"$tmp/go-$1"; }
+mkblocked() { mk "$1" "${@:2}" -- "$tmp/blocked.sh" "$tmp/go-$1"; }
+status() { hc get "$1" --json | jq -r '.status.state // ""'; }
+
+# A stub hc that logs every send and passes everything else through, for the checks that must never reach hc.
+stub=$tmp/stub && mkdir -p "$stub"
+real_hc=$(command -v hc)
+cat >"$stub/hc" <<EOS
+#!/usr/bin/env bash
+[[ \$1 == send ]] && echo "\$*" >>"$tmp/sends.log"
+exec "$real_hc" "\$@"
+EOS
+chmod +x "$stub/hc"
+
+# ---- delivered, label and name targets, dashes ------------------------------------------------
+a=$(mk twm-a work.role=worker work.project=twm work.name=twm-a work.unit=u1 -- "$fake" task)
+b=$(mk twm-b work.role=worker work.project=twm work.name=twm-b work.unit=u2 -- "$fake" task)
+sleep 1.5
+out=$("$wm" send --to twm-a -- '--- hello --force "quoted" $HOME' 2>&1)
+rc=$?
+check "send by name: delivered, exit 0, one line for the target" bash -c "[[ $rc -eq 0 && '$out' == '$a delivered' ]]"
+until_true 8 got "$a" 'got: --- hello --force "quoted" $HOME'
+check "send: a message with dashes, quotes and a dollar arrives as text" got "$a" 'got: --- hello --force "quoted" $HOME'
+out=$("$wm" send --to "$b" -- by address 2>&1)
+check "send by address: delivered" eq "$out" "$b delivered"
+out=$("$wm" send --to work.name=twm-b,work.project=twm -- by label 2>&1)
+rc=$?
+check "send by label selector: one match, delivered" bash -c "[[ $rc -eq 0 && '$out' == '$b delivered' ]]"
+until_true 8 got "$b" 'got: by label'
+check "send by label: the right terminal got the text" got "$b" 'got: by label'
+check "send by label: the other terminal did not" bash -c "! hc read $a --lines 0 | grep -q 'got: by label'"
+out=$("$wm" send --to work.project=twm -- x 2>&1)
+rc=$?
+check "send: a selector matching two terminals is refused (exit 2, names broadcast)" bash -c "[[ $rc -eq 2 && '$out' == *broadcast* ]]"
+out=$("$wm" send --to work.project=nobody -- x 2>&1)
+rc=$?
+check "send: no match is exit 3" eq "$rc" 3
+out=$("$wm" send --to no-such-name -- x 2>&1)
+rc=$?
+check "send: an unknown name is exit 3" eq "$rc" 3
+
+# ---- refused forms never reach hc -------------------------------------------------------------
+: >"$tmp/sends.log"
+for bad in "send --force --to $a -- hi" "send --to $a --force -- hi" "send --to $a -f -- hi" "send --to --force -- hi" "broadcast --to work.project=twm -f -- hi" "report --force -- hi"; do
+  # shellcheck disable=SC2086
+  PATH=$stub:$PATH "$wm" $bad >/dev/null 2>&1
+  rc=$?
+  check "refused: '$bad' exits 2" eq "$rc" 2
+done
+PATH=$stub:$PATH "$wm" send --to "$a" hi >/dev/null 2>&1
+check "refused: a message without -- exits 2" eq "$?" 2
+PATH=$stub:$PATH "$wm" send --to "$a" -- >/dev/null 2>&1
+check "refused: an empty message exits 2" eq "$?" 2
+PATH=$stub:$PATH "$wm" >/dev/null 2>&1
+check "refused: no command exits 2" eq "$?" 2
+check "refused: none of them reached hc send" bash -c "[[ ! -s '$tmp/sends.log' ]]"
+: >"$tmp/sends.log"
+PATH=$stub:$PATH "$wm" send --to "$a" -- one two >/dev/null 2>&1
+check "send: hc gets the target and the message after -- (words joined)" bash -c "grep -qx 'send $a -- one two' '$tmp/sends.log' && ! grep -q -- '--force' '$tmp/sends.log'"
+
+# ---- self is excluded or refused --------------------------------------------------------------
+out=$(HC_TERMINAL_ID=$a "$wm" send --to "$a" -- me 2>&1)
+rc=$?
+check "send to the calling terminal: refused, exit 2" bash -c "[[ $rc -eq 2 && '$out' == *calling* ]]"
+out=$(HC_TERMINAL_ID=$a "$wm" send --to work.name=twm-a -- me 2>&1)
+check "send to the caller by selector: refused, exit 2" eq "$?" 2
+out=$(HC_TERMINAL_ID=$a "$wm" broadcast --to work.project=twm -- all hands 2>&1)
+rc=$?
+check "broadcast: the caller is excluded, the other delivered" bash -c "[[ $rc -eq 0 && '$out' == *'$b delivered'* && '$out' != *'$a '* ]]"
+out=$(HC_TERMINAL_ID=$a "$wm" broadcast --to work.name=twm-a -- x 2>&1)
+check "broadcast: matching only the caller is exit 3" eq "$?" 3
+
+# ---- broadcast with mixed targets -------------------------------------------------------------
+c=$(mkblocked twm-c work.role=worker work.project=twm work.name=twm-c work.unit=u3)
+o=$(mk twm-other work.role=worker work.project=twm-other -- "$fake" task)
+sleep 1.5
+out=$("$wm" broadcast --to work.role=worker,work.project=twm -- 'mixed --force' 2>&1)
+rc=$?
+check "broadcast mixed: two delivered, one queued: exit 9" eq "$rc" 9
+cid=$(sed -n "s/^$c queued \([a-z0-9]*\)$/\1/p" <<<"$out")
+check "broadcast mixed: one line per target and a summary" bash -c "grep -qx '$a delivered' <<<'$out' && grep -qx '$b delivered' <<<'$out' && [[ -n '$cid' ]] && grep -qx 'broadcast: 2 delivered, 1 queued, 0 failed of 3' <<<'$out'"
+check "broadcast mixed: a project outside the selector got nothing" bash -c "! hc read $o --lines 0 | grep -q 'got:'"
+check "broadcast mixed: the blocked worker has a queue terminal in hc ls" bash -c "hc ls --json | jq -e '.terminals[] | select(.name == \"wq-$cid\")'"
+check "broadcast mixed: the queue terminal's labels name id, target and sender" bash -c "[[ \$(hc get wq-$cid --json | jq -r '.labels[\"work.queue\"]') == $cid && \$(hc get wq-$cid --json | jq -r '.labels[\"work.queue.target\"]') == addr:$c && \$(hc get wq-$cid --json | jq -r '.labels[\"work.queue.state\"]') == waiting ]]"
+
+# ---- queued, then delivered on unblock; no polling --------------------------------------------
+check "queued: the wait is event driven (an hc events process follows the target)" bash -c "ps -ax -o command= | grep -F 'hc events' | grep -F -- '--terminal $c' | grep -v grep"
+check "queued: nothing typed into the blocked target yet" bash -c "! hc read $c --lines 0 | grep -q 'got:'"
+out=$("$wm" queue ls --all-projects 2>&1)
+check "queue ls: shows the waiting entry with id, state, sender, target and text" bash -c "grep -q \"^$cid	waiting	none	addr:$c	\" <<<'$out' && grep -q 'mixed --force' <<<'$out'"
+unblock twm-c
+until_true 30 bash -c "[[ \$(hc get wq-$cid --json | jq -r '.labels[\"work.queue.state\"]') == delivered ]]"
+check "unblocked: the queue entry is delivered" eq "$(label "wq-$cid" work.queue.state)" delivered
+check "unblocked: the target received the message exactly once, marked as queued" bash -c "[[ \$(hc read $c --lines 0 | grep -c 'got: (queued, from unknown) mixed --force') -eq 1 ]]"
+check "unblocked: the queue terminal ended with exit 0" bash -c "hc get wq-$cid --json | jq -e '.state == \"finished\" and .exit_code == 0'"
+check "unblocked: nothing was written to a report file or label" bash -c "[[ -z \$(hc get $c --json | jq -r '.labels[\"work.report\"] // empty') ]]"
+out=$("$wm" queue ls --all-projects 2>&1)
+check "queue ls: the delivered entry is listed" bash -c "grep -q \"^$cid	delivered	\" <<<'$out'"
+out=$("$wm" queue rm --finished 2>&1)
+check "queue rm --finished: clears delivered entries" bash -c "[[ \$(hc ls --all --json --label work.queue=$cid | jq '.terminals | length') -eq 0 ]]"
+
+# ---- the queue survives the sender ------------------------------------------------------------
+d=$(mkblocked twm-d work.role=worker work.project=twm work.name=twm-d)
+sender=$(mk twm-sender work.role=worker work.project=twm work.name=twm-sender -- bash -c "'$wm' send --to $d -- 'outlives its sender' >'$tmp/sender.out' 2>&1; echo \$? >'$tmp/sender.rc'; sleep 600")
+until_true 15 test -s "$tmp/sender.rc"
+check "sender: send exited 9 with a queued line" bash -c "[[ \$(cat '$tmp/sender.rc') -eq 9 && \$(cat '$tmp/sender.out') == '$d queued '* ]]"
+sid=$(awk '{print $3}' "$tmp/sender.out")
+kill_rm "$sender"
+sleep 1
+check "sender killed: the queue terminal is still live and waiting" bash -c "[[ \$(hc get wq-$sid --json | jq -r .state) == live && \$(label wq-$sid work.queue.state) == waiting ]]"
+check "sender killed: the entry records who sent it" eq "$(label "wq-$sid" work.queue.from)" "$sender"
+unblock twm-d
+until_true 30 bash -c "[[ \$(hc get wq-$sid --json | jq -r '.labels[\"work.queue.state\"]') == delivered ]]"
+check "sender killed: the message still reached the target" bash -c "hc read $d --lines 0 | tr -d '\n' | grep -qF 'outlives its sender'"
+kill_rm "$d"
+
+# ---- the target finishes while queued ---------------------------------------------------------
+e=$(mkblocked twm-e work.role=worker work.project=twm work.name=twm-e)
+out=$("$wm" send --to "$e" -- 'never arrives' 2>&1)
+eid=$(awk '{print $3}' <<<"$out")
+check "target ends: queued first" bash -c "[[ \$(echo '$out' | awk '{print \$2}') == queued ]]"
+hc kill "$e" >/dev/null 2>&1
+until_true 30 bash -c "[[ \$(hc get wq-$eid --json | jq -r '.labels[\"work.queue.state\"]') == failed ]]"
+check "target ends: the queue entry is failed with a reason" bash -c "[[ \$(label wq-$eid work.queue.state) == failed && \$(label wq-$eid work.queue.reason) == target-finished ]]"
+check "target ends: the queue terminal ended with exit 1" bash -c "hc get wq-$eid --json | jq -e '.state == \"finished\" and .exit_code == 1'"
+out=$("$wm" queue ls --all-projects 2>&1)
+check "target ends: queue ls shows the failure and its reason" bash -c "grep -q \"^$eid	failed (target-finished)	\" <<<'$out'"
+hc rm "$e" >/dev/null 2>&1
+e2=$(mkblocked twm-e2 work.role=worker work.project=twm)
+out=$("$wm" send --to "$e2" -- 'gone' 2>&1)
+e2id=$(awk '{print $3}' <<<"$out")
+kill_rm "$e2"
+until_true 30 bash -c "[[ \$(hc get wq-$e2id --json | jq -r '.labels[\"work.queue.state\"]') == failed ]]"
+check "target removed while queued: failed" eq "$(label "wq-$e2id" work.queue.state)" failed
+fin=$(mk twm-fin -- true)
+sleep 1
+"$wm" send --to "$fin" -- 'to a finished one' >"$tmp/fin.out" 2>&1
+rc=$?
+check "send to a finished terminal: 'failed (11)' and exit 1" bash -c "[[ $rc -eq 1 && \$(head -n 1 '$tmp/fin.out') == '$fin failed (11)' ]]"
+
+# ---- report: master resolved at send time; replaced while queued ------------------------------
+rw=$(mk twm-rworker work.role=worker work.project=tr work.name=tr-w -- sleep 600)
+m1=$(mkblocked twm-m1 work.role=master work.project=tr work.name=tr-master)
+sleep 0.5
+out=$(HC_TERMINAL_ID=$rw "$wm" report -- 'unit done' 2>&1)
+rc=$?
+rid=$(awk '{print $3}' <<<"$out")
+check "report to a blocked master: queued, exit 9, no report file or label" bash -c "[[ $rc -eq 9 && '$out' == '$m1 queued '* && -z \$(label $rw work.state) && -z \$(label $rw work.report) ]]"
+check "report queued: the entry targets the master of the project, not the address" eq "$(label "wq-$rid" work.queue.target)" "master:tr"
+m2=$(mk twm-m2 -- "$fake" task)
+sleep 1.5
+hc label "$m1" work.role= >/dev/null
+hc label "$m2" work.role=master work.project=tr work.name=tr-master >/dev/null
+until_true 30 bash -c "[[ \$(hc get wq-$rid --json | jq -r '.labels[\"work.queue.state\"]') == delivered ]]"
+check "master replaced: the queued report reached the successor" bash -c "hc read $m2 --lines 0 | tr -d '\n' | grep -qF 'unit done'"
+check "master replaced: the entry records the address it was delivered to" eq "$(label "wq-$rid" work.queue.to)" "$m2"
+check "master replaced: the old master got nothing" bash -c "! hc read $m1 --lines 0 | grep -q 'got:'"
+out=$(HC_TERMINAL_ID=$rw "$wm" report --file /tmp/details.md -- 'with details' 2>&1)
+rc=$?
+check "report to an idle master: delivered, exit 0" bash -c "[[ $rc -eq 0 && '$out' == '$m2 delivered' ]]"
+until_true 8 got "$m2" 'with details (details: /tmp/details.md)'
+check "report --file: the path is part of the message" got "$m2" 'with details (details: /tmp/details.md)'
+until_true 8 got "$m2" 'got: with details'
+out=$(HC_TERMINAL_ID=$rw "$wm" report -- '--- dashes --force' 2>&1)
+until_true 8 got "$m2" 'got: --- dashes --force'
+check "report: a message with dashes arrives as text" got "$m2" 'got: --- dashes --force'
+out=$(HC_TERMINAL_ID=$m2 "$wm" report -- 'from the master' 2>&1)
+check "report from the master itself is refused, exit 2" eq "$?" 2
+out=$(env -u HC_TERMINAL_ID "$wm" report -- x 2>&1)
+check "report outside Herdr: exit 2" eq "$?" 2
+# no master at all: queued, delivered when one appears
+rw2=$(mk twm-rworker2 work.role=worker work.project=tnm work.name=tnm-w -- sleep 600)
+out=$(HC_TERMINAL_ID=$rw2 "$wm" report -- 'nobody home' 2>&1)
+rc=$?
+nid=$(awk '{print $3}' <<<"$out")
+check "report with no master: 'master:tnm queued <id>', exit 9" bash -c "[[ $rc -eq 9 && '$out' == 'master:tnm queued '* ]]"
+nm=$(mk twm-nm -- "$fake" task)
+sleep 1.5
+hc label "$nm" work.role=master work.project=tnm >/dev/null
+until_true 30 bash -c "[[ \$(hc get wq-$nid --json | jq -r '.labels[\"work.queue.state\"]') == delivered ]]"
+check "report with no master: delivered when a master appears" bash -c "hc read $nm --lines 0 | tr -d '\n' | grep -qF 'nobody home'"
+
+# ---- queue ls, queue rm -----------------------------------------------------------------------
+f=$(mkblocked twm-f work.role=worker work.project=twm work.name=twm-f)
+out=$(HC_TERMINAL_ID=$a "$wm" send --to "$f" -- 'to be cancelled' 2>&1)
+fid=$(awk '{print $3}' <<<"$out")
+out=$(HC_TERMINAL_ID=$a "$wm" queue ls 2>&1)
+check "queue ls: defaults to the caller's project and lists the entry" bash -c "grep -q \"^$fid	waiting	$a	addr:$f	\" <<<'$out'"
+out=$(HC_TERMINAL_ID=$rw "$wm" queue ls 2>&1)
+check "queue ls: another project does not list it" bash -c "! grep -q '$fid' <<<'$out'"
+out=$("$wm" queue rm "$fid" 2>&1)
+rc=$?
+check "queue rm: cancels a waiting entry, exit 0" bash -c "[[ $rc -eq 0 && \$(hc ls --all --json --label work.queue=$fid | jq '.terminals | length') -eq 0 ]]"
+unblock twm-f
+sleep 2
+check "queue rm: the cancelled message never arrives" bash -c "! hc read $f --lines 0 | grep -q 'to be cancelled'"
+"$wm" queue rm "$fid" >/dev/null 2>&1
+check "queue rm: an unknown id exits 3" eq "$?" 3
+"$wm" queue frobnicate >/dev/null 2>&1
+check "queue: an unknown subcommand exits 2" eq "$?" 2
+
+# ---- workers ----------------------------------------------------------------------------------
+check "workers --project: lists its workers, not the master" bash -c "[[ \$('$wm' workers --project tr | cut -f1) == $rw ]]"
+check "workers: name, unit and state columns" bash -c "[[ \$('$wm' workers --project twm | grep '^$b' | cut -f2-4) == \$(printf 'twm-b\tu2\t') ]]"
+hc label "$b" work.state=stalled >/dev/null
+check "workers --state: filters on work.state" bash -c "[[ \$('$wm' workers --project twm --state stalled | cut -f1) == $b ]]"
+check "workers: defaults to the caller's project" bash -c "[[ \$(HC_TERMINAL_ID=$rw '$wm' workers | cut -f1) == $rw ]]"
+
+echo "$((total - fails)) of $total checks passed"
+[[ $fails -eq 0 ]]
