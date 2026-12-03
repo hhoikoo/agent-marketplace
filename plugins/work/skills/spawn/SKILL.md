@@ -74,7 +74,7 @@ How a Herdr session starts:
 
 `--replace` in Herdr:
 1. The old terminal's `work.role` label is removed, so no lookup by label ever returns two masters. A failed start puts it back.
-2. The successor starts in the same tab (it gets the old terminal's `herdr.space` and `herdr.tab` labels) with no parent. Its kickoff tells it to run `hc label $HC_TERMINAL_ID work.role=<role>` before anything else.
+2. The successor starts in the same tab (it gets the old terminal's `herdr.space` and `herdr.tab` labels) with no parent. Its kickoff tells it to run `hc label $HC_TERMINAL_ID work.role=<role> >/dev/null` (without the redirect hc prints the whole terminal) before anything else.
 3. The script prints `close: hc kill <old terminal>`. Run it as your final tool call, with nothing after it, once everything else is done. Between steps 1 and 2 a worker's report finds no master and is queued for the successor by `work-msg`; see `/work:orchestrate`.
 
 Name this session in Herdr with `${CLAUDE_SKILL_DIR}/scripts/label-self.sh <name> [key=value ...]` instead of `rename-self.sh`: it sets `work.name` (and the extra labels) at once and renames the tab when the app runs. It needs no waiting and no end of turn. Read labels with `hc get <terminal>`, because `hc ls` does not print them.

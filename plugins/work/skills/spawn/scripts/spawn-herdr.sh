@@ -128,7 +128,7 @@ if [[ -n $machine ]]; then
 fi
 if [[ $replace -eq 1 ]]; then
   claim=""
-  [[ -n $role ]] && claim=" First, before anything else, run: hc label \$HC_TERMINAL_ID work.role=$role"
+  [[ -n $role ]] && claim=" First, before anything else, run: hc label \$HC_TERMINAL_ID work.role=$role >/dev/null (it prints the whole terminal otherwise)"
   kickoff="You replace the session in terminal $old. The session that started you ends that terminal; leave it alone.$claim"$'\n'"$kickoff"
 fi
 

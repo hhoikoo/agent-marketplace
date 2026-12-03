@@ -141,11 +141,12 @@ check "broadcast mixed: the queue terminal's labels name id, target and sender" 
 check "queued: the wait is event driven (an hc events process follows the target)" bash -c "ps -ax -o command= | grep -F 'hc events' | grep -F -- '--terminal $c' | grep -v grep"
 check "queued: nothing typed into the blocked target yet" bash -c "! hc read $c --lines 0 | grep -q 'got:'"
 out=$("$wm" queue ls --all-projects 2>&1)
+check "queue ls: the first line is the column header" bash -c "[[ \$(head -n1 <<<'$out') == \$'id\tstate\tfrom\ttarget\tage\tmessage' ]]"
 check "queue ls: shows the waiting entry with id, state, sender, target and text" bash -c "grep -q \"^$cid	waiting	none	addr:$c	\" <<<'$out' && grep -q 'mixed --force' <<<'$out'"
 unblock twm-c
 until_true 30 bash -c "[[ \$(hc get wq-$cid --json | jq -r '.labels[\"work.queue.state\"]') == delivered ]]"
 check "unblocked: the queue entry is delivered" eq "$(label "wq-$cid" work.queue.state)" delivered
-check "unblocked: the target received the message exactly once, marked as queued" bash -c "[[ \$(hc read $c --lines 0 | grep -c 'got: (queued, from unknown) mixed --force') -eq 1 ]]"
+check "unblocked: the target received the message exactly once, marked as queued" bash -c "[[ \$(hc read $c --lines 0 | grep -c 'got: <work-msg queued from=.unknown. id=.$cid.>mixed --force</work-msg>') -eq 1 ]]"
 check "unblocked: the queue terminal ended with exit 0" bash -c "hc get wq-$cid --json | jq -e '.state == \"finished\" and .exit_code == 0'"
 check "unblocked: nothing was written to a report file or label" bash -c "[[ -z \$(hc get $c --json | jq -r '.labels[\"work.report\"] // empty') ]]"
 out=$("$wm" queue ls --all-projects 2>&1)
@@ -251,8 +252,8 @@ lid=$(awk '{print $3}' <<<"$out")
 check "starting target: a direct send queues (exit 9), it does not fail" bash -c "[[ $rc -eq 9 && '$out' == '$l queued '* ]]"
 until_true 30 bash -c "[[ \$(hc get wq-$lid --json | jq -r '.labels[\"work.queue.state\"]') == delivered ]]"
 check "starting target: the queued message is delivered" eq "$(label "wq-$lid" work.queue.state)" delivered
-until_true 8 got "$l" 'got: (queued, from unknown) to a late agent'
-check "starting target: the agent received it exactly once" bash -c "[[ \$(hc read $l --lines 0 | grep -c 'got: (queued, from unknown) to a late agent') -eq 1 ]]"
+until_true 8 got "$l" "got: <work-msg queued from=\"unknown\" id=\"$lid\">to a late agent</work-msg>"
+check "starting target: the agent received it exactly once" bash -c "[[ \$(hc read $l --lines 0 | grep -c 'got: <work-msg queued from=.unknown. id=.$lid.>to a late agent</work-msg>') -eq 1 ]]"
 # A report queued for master:<p> reaches a successor that claims the label while its terminal is still starting.
 lw=$(mk twm-lworker work.role=worker work.project=tl work.name=tl-w -- sleep 600)
 out=$(HC_TERMINAL_ID=$lw "$wm" report -- 'for the late master' 2>&1)
