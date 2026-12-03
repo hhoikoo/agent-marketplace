@@ -1,0 +1,8 @@
+{
+  "name": "work",
+  "description": "Skills for day-to-day programming work with agent sessions",
+  "author": {
+    "name": "Hyunhoi Koo"
+  },
+  "repository": "https://github.com/hhoikoo/agent-marketplace"
+}

@@ -1,11 +1,11 @@
 # Agent plugins
 
-Personal plugin marketplace for Claude Code and Codex.
+Personal plugin marketplace for Claude Code, Codex and Antigravity (`agy`).
 
-| Plugin | Claude Code | Codex | What it does |
-|---|---|---|---|
-| `work` | yes | skills only | Skills `grill` (interview the user until a plan has no open questions), `handover` (write a takeover prompt for a fresh session; `--continue` also starts that session in place), `spawn` (start an agent session from a prompt file, as a Herdr terminal or a tmux window, or replacing the current terminal or pane), `pr` (verify a finished PR, get it an independent review and land it per repo policy) and `orchestrate` (run a master session that drives worker sessions in Herdr, or in tmux when Herdr is absent). In Claude Code it also nudges every session to hand over (`/work:handover --auto`) once its context passes `HANDOVER_PERCENT`, default 45; set it to `off` to disable. |
-| `slash-menu` | yes | no | Replaces the `/` command list with a grouped menu above the prompt, with descriptions beside it. |
+| Plugin | Claude Code | Codex | agy | What it does |
+|---|---|---|---|---|
+| `work` | yes | skills only | skills only | Skills `grill` (interview the user until a plan has no open questions), `handover` (write a takeover prompt for a fresh session; `--continue` also starts that session in place), `spawn` (start an agent session from a prompt file, as a Herdr terminal or a tmux window, or replacing the current terminal or pane), `pr` (verify a finished PR, get it an independent review and land it per repo policy) and `orchestrate` (run a master session that drives worker sessions in Herdr, or in tmux when Herdr is absent). In Claude Code it also nudges every session to hand over (`/work:handover --auto`) once its context passes `HANDOVER_PERCENT`, default 45; set it to `off` to disable. |
+| `slash-menu` | yes | no | no | Replaces the `/` command list with a grouped menu above the prompt, with descriptions beside it. |
 
 ## Install
 
@@ -26,6 +26,15 @@ codex plugin marketplace add hhoikoo/agent-marketplace
 codex plugin add work@hhoikoo
 ```
 
+Antigravity (`agy`) has no command that adds a third-party marketplace, so it installs the plugin from a local checkout of this repo:
+
+```sh
+git clone https://github.com/hhoikoo/agent-marketplace
+agy plugin install ./agent-marketplace/plugins/work
+```
+
+Installing again from a newer checkout replaces the installed copy. `agy plugin validate ./agent-marketplace/plugins/work` checks the manifest; its "no version" warning is expected.
+
 Any agent supported by [`npx skills`](https://github.com/vercel-labs/skills) (skills only):
 
 ```sh
@@ -38,11 +47,12 @@ Installed this way, the skills run without the `work:` prefix (`/spawn`, `/hando
 
 ```
 .claude-plugin/marketplace.json     Claude Code catalog
-.agents/plugins/marketplace.json    Codex catalog (work only)
+.agents/plugins/marketplace.json    Codex catalog (work only; agy has no catalog file, see Install)
 plugins/work/
   .claude-plugin/plugin.json        Claude Code manifest
   .codex-plugin/plugin.json         Codex manifest
-  skills/                           shared by both tools
+  .antigravity-plugin/plugin.json   agy manifest
+  skills/                           shared by all three tools
   hooks/claude-hooks.json           Claude Code hooks module (not hooks.json, which Codex loads)
 plugins/slash-menu/                 Claude Code hooks module
 ```
@@ -61,6 +71,7 @@ On tmux, `spawn` (and so `orchestrate` and `handover --continue`) starts session
 claude plugin validate .
 claude plugin test plugins/work
 claude plugin test plugins/slash-menu
+agy plugin validate plugins/work
 ```
 
 ## License

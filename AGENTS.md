@@ -1,6 +1,6 @@
 # Agent plugins
 
-Personal plugin marketplace for Claude Code and Codex; the skills also install with `npx skills`. Public repo: github.com/hhoikoo/agent-marketplace. See README.md for the layout and install commands.
+Personal plugin marketplace for Claude Code, Codex and Antigravity (`agy`); the skills also install with `npx skills`. Public repo: github.com/hhoikoo/agent-marketplace. See README.md for the layout and install commands.
 
 ## Commands
 
@@ -8,6 +8,7 @@ Personal plugin marketplace for Claude Code and Codex; the skills also install w
 claude plugin validate .                 # manifests and catalog; "no version" warnings are expected
 claude plugin test plugins/work          # hook tests (nudge)
 claude plugin test plugins/slash-menu
+agy plugin validate plugins/work         # agy manifest; "no version" and "no logo" notes are expected
 shellcheck plugins/*/skills/*/scripts/*.sh plugins/work/hooks/*.sh plugins/work/tests/*.sh plugins/work/bin/work-msg
 plugins/work/tests/backends.sh           # scripted launch, replace and close per backend; needs the scratch setup below
 plugins/work/tests/scripts.sh            # set-resume.sh, the SessionStart hook, spawn-herdr.sh; same scratch setup
@@ -24,6 +25,7 @@ npx skills@latest add . --list           # skills discovery as npx skills sees i
 - Skill files follow the Agent Skills spec (https://agentskills.io/specification): frontmatter `name` matches the directory, `description` says what it does and when to use it.
 - Skills that call each other use the plugin names (`/work:spawn`) and must keep working with the bare names `npx skills` installs (`/spawn`). Cross-skill files are referenced as siblings: `${CLAUDE_SKILL_DIR}/../<skill>/...`.
 - Plugin descriptions stay generic; don't list skills in them.
+- Each tool has its own manifest in `plugins/work` (`.claude-plugin/`, `.codex-plugin/`, `.antigravity-plugin/`) and all three share `skills/`; never copy a `SKILL.md`. agy has no custom marketplace (its catalogs are fixed archive lists), so it installs with `agy plugin install ./plugins/work`; check it with `agy plugin validate plugins/work` (the "no version" warning is expected). `slash-menu` has no skills, so it stays Claude only.
 - Codex auto-loads `hooks/hooks.json`, so Claude-only hooks go in `hooks/claude-hooks.json`.
 - The handover nudge (`plugins/work/hooks/register.ts`) only decides when: past `HANDOVER_PERCENT` it submits "run /work:handover --auto". What to do lives in the skills: handover's **Auto** table routes by role (`ORCH_ROLE`, orchestrate's "Handover → Master (this session)" heading). Renaming that flag, env var or heading means updating the others and `plugins/work/tests/nudge.test.ts`.
 - Test tmux behaviour in a separate server (`tmux -L <name>`), never on the default one.
