@@ -13,6 +13,7 @@
 #   --cwd <dir>         start directory (default: the current pane's directory, else $PWD)
 #   --env K=V           extra env for the new session; repeatable; overrides inherited values
 #   --template, --role, --project, --unit, --machine, --tab-name <v>   Herdr only; ignored in tmux
+#   --away              Herdr only (put the new tab away); ignored in tmux
 # Inherited by default: ORCH_ROLE and HANDOVER_PERCENT when set. The new session gets
 # SPAWN_NAME, SPAWN_MODEL and SPAWN_LAUNCHER, so its own successor inherits them.
 # Env:
@@ -24,7 +25,7 @@
 #   as its very last step (the new session never touches the replaced pane)
 set -euo pipefail
 
-usage() { sed -n '5,18p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '5,19p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 need() { [[ $1 -ge 2 ]] || usage; }
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -58,6 +59,7 @@ while [[ $# -gt 0 ]]; do
     --cwd) need $#; cwd=$2; shift 2 ;;
     --env) need $#; [[ $2 == *=* ]] || usage; extra_env+=("$2"); shift 2 ;;
     --template|--role|--project|--unit|--machine|--tab-name) need $#; shift 2 ;;
+    --away) shift ;;
     -h|--help) usage ;;
     -*) usage ;;
     *) break ;;

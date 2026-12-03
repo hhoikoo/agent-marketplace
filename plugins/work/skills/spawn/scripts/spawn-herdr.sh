@@ -18,6 +18,7 @@
 #   --unit <u>          label work.unit
 #   --machine <m>       run on this Herdr machine; default: default_machine in the untracked config
 #   --tab-name <n>      name for the new tab (default: the session name)
+#   --away              put the new tab away (Herdr settled tab: its terminals keep running, it leaves the tab strip, Herdr brings it back when an agent in it needs the person); only when the Herdr app runs and the tab exists, never for a stalled start, ignored with --replace
 #   --window-name, --session   accepted and ignored (tmux options)
 # For Codex the wait also answers its startup dialogs: Esc for hooks review and the update prompt (hooks are never trusted, the update never chosen), "Use existing model" for the model notice.
 # Workers (role worker) start with --keep and --outlive-parent. Without --replace the terminal is
@@ -33,12 +34,12 @@
 #   its very last step (the new session never touches the replaced terminal)
 set -euo pipefail
 
-usage() { sed -n '3,30p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '3,31p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 need() { [[ $1 -ge 2 ]] || usage; }
 die() { echo "$*" >&2; exit 1; }
 
 replace=0 old="" name="" model="" template=${SPAWN_TEMPLATE:-} cwd=""
-role="" project="" unit="" machine="" tabname=""
+role="" project="" unit="" machine="" tabname="" away=0
 extra_env=()
 while [[ $# -gt 0 ]]; do
   case $1 in
@@ -54,6 +55,7 @@ while [[ $# -gt 0 ]]; do
     --unit) need $#; unit=$2; shift 2 ;;
     --machine) need $#; machine=$2; shift 2 ;;
     --tab-name) need $#; tabname=$2; shift 2 ;;
+    --away) away=1; shift ;;
     --window-name | --session | --pane) need $#; shift 2 ;;
     -h | --help) usage ;;
     -*) usage ;;
@@ -187,6 +189,7 @@ addr=$(jq -r '.address' <<<"$out")
 
 # Background tab in the master's space, when the Herdr app is running; the terminal works without it.
 place_tab() {
+  local settle=${1:-0}
   if [[ $replace -eq 0 ]] && command -v herdr-app >/dev/null 2>&1 && herdr-app status >/dev/null 2>&1; then
     # The owner may be looking at another space than the master's, and both a new tab and terminal.keep bring themselves to the front; note the space and tab on show and go back to them, so a worker opens in the background.
     local shown shown_space tab="" space="" i
@@ -208,6 +211,8 @@ place_tab() {
       # Space first, because a tab id selects only within the space on show.
       [[ -z $shown_space ]] || herdr-app 'do' space.select "$(jq -nc --arg s "$shown_space" '{id:$s}')" >/dev/null 2>&1 || true
       [[ -z $shown ]] || herdr-app 'do' tab.select "$(jq -nc --arg t "$shown" '{id:$t}')" >/dev/null 2>&1 || true
+      # Put away last, after the owner's view is back, so settling never moves what is shown. Only a tab that exists and only when asked; a stalled start never gets here with settle=1.
+      [[ $settle -eq 1 && $away -eq 1 && -n $tab ]] && { herdr-app 'do' tab.settle "$(jq -nc --arg t "$tab" '{id:$t}')" >/dev/null 2>&1 || true; }
     fi
   fi
 }
@@ -295,7 +300,7 @@ done
 [[ $accepted -eq 1 ]] && echo "accepted the folder-trust dialog for '$cwd' (SPAWN_TRUST_ACCEPT=0 turns this off)" >&2
 
 hc label "$addr" "work.state=running" >/dev/null || true
-place_tab
+place_tab 1
 
 echo "target=$addr terminal=$addr session=${name:-} template=$template"
 if [[ $replace -eq 1 ]]; then echo "close: hc kill $old"; fi

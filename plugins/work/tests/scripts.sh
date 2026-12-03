@@ -144,7 +144,7 @@ cat >"$stub/hc" <<EOS
 case \$1 in
   file) shift; echo "file \$*" >"$tmp/remote-call"; cat >"$tmp/remote-copy"; [[ -z \${COPY_FAILS:-} ]]; exit \$? ;;
   run) printf '%s\0' "\$@" >"$tmp/run-args"; echo '{"address":"t99"}' ;;
-  get) echo '{"state":"live","status":{"state":"idle"},"labels":{}}' ;;
+  get) echo '{"state":"live","status":{"state":"idle"},"labels":{"herdr.tab":"'\${STUB_TAB:-}'"}}' ;;
   label | keys) : ;;
   read) echo ;;
   *) exec "$real_hc" "\$@" ;;
@@ -164,6 +164,26 @@ head -c 120000 /dev/zero | tr '\0' 'a' >"$tmp/big.md"
 COPY_FAILS=1 PATH=$stub:$PATH "$here/../skills/spawn/scripts/spawn-herdr.sh" --template st-dump --name tsr --machine box "$tmp/big.md" >/dev/null 2>&1
 rc=$?
 check "remote copy fails and prompt too long: spawn refuses" eq "$rc" 1
+
+# --away: the new tab is settled only when asked, only when the Herdr app answers and the tab exists. A stub herdr-app records its calls.
+cat >"$stub/herdr-app" <<EOS
+#!/usr/bin/env bash
+case \$1 in
+  status) [[ -z \${APP_DOWN:-} ]] && echo '{"space":"s1","tab":"t1"}' ;;
+  do) echo "\$2 \$3" >>"$tmp/app-calls" ;;
+  ls) echo '{"spaces":[]}' ;;
+esac
+EOS
+chmod +x "$stub/herdr-app"
+away() { local f=(); [[ $1 == none ]] || f=("$1"); shift; : >"$tmp/app-calls"; env "$@" PATH="$stub:$PATH" "$here/../skills/spawn/scripts/spawn-herdr.sh" ${f[@]+"${f[@]}"} --template st-dump --name tsa "$tmp/prompt.md" >/dev/null 2>&1; }
+away --away STUB_TAB=tab9
+check "away: a started worker's tab is settled by its id, after the owner's tab is selected again" bash -c "grep -qx 'tab.settle {\"id\":\"tab9\"}' '$tmp/app-calls' && [[ \$(grep -n 'tab.select' '$tmp/app-calls' | cut -d: -f1) -lt \$(grep -n 'tab.settle' '$tmp/app-calls' | cut -d: -f1) ]]"
+away none STUB_TAB=tab9
+check "away: without --away the tab is not settled" bash -c "! grep -q tab.settle '$tmp/app-calls'"
+away --away STUB_TAB=tab9 APP_DOWN=1
+check "away: without the Herdr app nothing is settled" bash -c "! grep -q tab.settle '$tmp/app-calls'"
+away --away STUB_TAB=
+check "away: no tab id, nothing is settled" bash -c "! grep -q tab.settle '$tmp/app-calls'"
 
 # Codex startup dialogs: spawn answers hooks review and the update prompt with Esc and the model notice with "Use existing model", and answers nothing else; a start-up that never ends leaves the terminal with work.state=stalled and a non-zero exit.
 fc=$here/fake-codex.sh

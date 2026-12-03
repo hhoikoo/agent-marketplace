@@ -63,6 +63,7 @@ In a Herdr terminal the same `spawn.sh` command starts the session as a Herdr te
 | `--role`, `--project`, `--unit` | labels `work.role` (default `$ORCH_ROLE`), `work.project` (default: this terminal's label), `work.unit` |
 | `--machine <name>` | run on a Herdr machine; default: `default_machine` in `${XDG_CONFIG_HOME:-$HOME/.config}/agent-marketplace/work/config.json` (an untracked file; `local` or missing means this machine). On another machine the prompt file is copied there with `hc file write` and the first task names the copy; if the copy fails, the prompt text itself is the first task (up to 100000 bytes) |
 | `--tab-name <name>` | tab name (default: the session name) |
+| `--away` | put the new tab away (a Herdr settled tab) once it is placed: its terminals keep running, it leaves the tab strip (the topbar counts it as "N away"), and Herdr brings it back by itself when an agent in it needs the person. It acts only when the Herdr app is running and the tab exists, after the owner's space and tab are shown again; a stalled start is never put away, so the owner sees it; with `--replace` it does nothing. tmux ignores it. Bring a tab back with `tab.unsettle` (`herdr-app do tab.unsettle '{"id":"<tab>"}'`, the tab is the terminal's `herdr.tab` label) |
 | `--replace`, `--terminal <t>` | take over this terminal (or `<t>`) instead of opening a new tab |
 
 How a Herdr session starts:
