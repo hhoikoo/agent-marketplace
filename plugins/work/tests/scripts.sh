@@ -177,15 +177,21 @@ case \$1 in
 esac
 EOS
 chmod +x "$stub/herdr-app"
-away() { local f=(); [[ $1 == none ]] || f=("$1"); shift; : >"$tmp/app-calls"; rm -f "$tmp/status-seen"; env "$@" PATH="$stub:$PATH" "$here/../skills/spawn/scripts/spawn-herdr.sh" ${f[@]+"${f[@]}"} --template st-dump --name tsa "$tmp/prompt.md" >/dev/null 2>&1; }
+away() { local f=(); [[ $1 == none ]] || f=("$1"); shift; : >"$tmp/app-calls"; rm -f "$tmp/status-seen"; away_out=$(env "$@" PATH="$stub:$PATH" "$here/../skills/spawn/scripts/spawn-herdr.sh" ${f[@]+"${f[@]}"} --template st-dump --name tsa "$tmp/prompt.md" 2>&1); away_rc=$?; }
 away --away STUB_TAB=tab9
+check "away: spawn with --away and the app present exits 0 and prints target=" bash -c "[[ $away_rc -eq 0 && '$away_out' == *target=* ]]"
 check "away: a started worker's tab is renamed and settled by its id" bash -c "grep -q 'tab.rename .*tab9' '$tmp/app-calls' && grep -qx 'tab.settle {\"id\":\"tab9\"}' '$tmp/app-calls'"
 check "away: the owner's view was not moved, so nothing is selected" bash -c "! grep -q 'select' '$tmp/app-calls'"
 away none STUB_TAB=tab9
+check "spawn without --away and the app present exits 0 and prints target=" bash -c "[[ $away_rc -eq 0 && '$away_out' == *target=* ]]"
 check "away: without --away the tab is not settled" bash -c "! grep -q tab.settle '$tmp/app-calls'"
+away none STUB_TAB=tab9 APP_DOWN=1
+check "spawn without --away and the app absent exits 0 and prints target=" bash -c "[[ $away_rc -eq 0 && '$away_out' == *target=* ]]"
 away --away STUB_TAB=tab9 APP_DOWN=1
+check "spawn with --away and the app absent exits 0 and prints target=" bash -c "[[ $away_rc -eq 0 && '$away_out' == *target=* ]]"
 check "away: without the Herdr app nothing is settled" bash -c "! grep -q tab.settle '$tmp/app-calls'"
 away --away STUB_TAB=
+check "spawn with --away and no tab id exits 0 and prints target=" bash -c "[[ $away_rc -eq 0 && '$away_out' == *target=* ]]"
 check "away: no tab id, nothing is settled" bash -c "! grep -q tab.settle '$tmp/app-calls'"
 away none STUB_TAB=tab9 STUB_FRONT=tab9
 check "view: the new tab came to the front, so the tab that was in front is selected again" bash -c "grep -qx 'tab.select {\"id\":\"t1\"}' '$tmp/app-calls'"

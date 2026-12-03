@@ -230,7 +230,9 @@ place_tab() {
         fi
       fi
       # Put away last, after the owner's view is back, so settling never moves what is shown. Only a tab that exists and only when asked; a stalled start never gets here with settle=1.
-      [[ $settle -eq 1 && $away -eq 1 && -n $tab ]] && { herdr-app 'do' tab.settle "$(jq -nc --arg t "$tab" '{id:$t}')" >/dev/null 2>&1 || true; }
+      if [[ $settle -eq 1 && $away -eq 1 && -n $tab ]]; then
+        herdr-app 'do' tab.settle "$(jq -nc --arg t "$tab" '{id:$t}')" >/dev/null 2>&1 || true
+      fi
     fi
   fi
 }
