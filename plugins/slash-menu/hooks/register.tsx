@@ -224,10 +224,12 @@ function groups(entries: Entry[], usage: Record<string, number>, query: string):
 }
 
 // ── layout ────────────────────────────────────────────────────────────────
-// Everything is sized to fit the band, so it never scrolls: the Frequent
-// strip and the details stay in view. Render and the arrow keys share it.
+// Everything is sized to fit the band: the Frequent strip and the details stay
+// in view. Only an open box scrolls, its columns following the selection.
+// Render and the arrow keys share it.
 
-type Shown = { g: Group; items: Item[]; more: number; isWide: boolean; perColumn: number; subColumns: number }
+// An open box holds all its commands; `start` is the first column in view.
+type Shown = { g: Group; items: Item[]; more: number; isWide: boolean; perColumn: number; subColumns: number; start: number }
 type LayoutRow = { boxes: Shown[]; height: number; top: number }
 type Spot = { name: string; x: number; y: number }
 type Layout = { strip: Group | undefined; rows: LayoutRow[]; boxW: number; spots: Spot[]; first: string | undefined; legacy: Group | undefined }
@@ -247,6 +249,8 @@ function layout(c: Catalog, m: Menu, leftW: number, maxRows: number): Layout {
   const openId = m.expanded[0]
   // Legacy is a link in the footer until opened or searched.
   const boxesAll = gs.filter(g => g.id !== 'frequent' && (g.id !== 'legacy' || openId === 'legacy' || m.query !== ''))
+  // An open box has the grid to itself, unless a search wants every match shown.
+  const boxes = m.query === '' && boxesAll.some(g => g.id === openId) ? boxesAll.filter(g => g.id === openId) : boxesAll
   const n = leftW >= 96 ? 3 : leftW >= 64 ? 2 : 1
   const boxW = Math.floor((leftW - (n - 1)) / n)
   const room = Math.max(6, maxRows - FOOTER_ROWS - (strip ? STRIP_ROWS : 0))
@@ -262,17 +266,20 @@ function layout(c: Catalog, m: Menu, leftW: number, maxRows: number): Layout {
       if (pair.length) rows.push({ boxes: pair, height: Math.max(...pair.map(shownRows)), top: 0 })
       pair = []
     }
-    for (const g of boxesAll) {
+    for (const g of boxes) {
       if (g.id === openId) {
         flush()
         const perColumn = Math.max(1, Math.min(wideCap, Math.ceil(g.all.length / subColumns)))
-        const items = g.all.slice(0, perColumn * subColumns)
-        const wide: Shown = { g, items, more: g.all.length - items.length, isWide: true, perColumn, subColumns }
+        // Past the room, the columns turn a page at a time to keep the selection in view.
+        const columns = Math.ceil(g.all.length / perColumn)
+        const at = Math.max(0, g.all.findIndex(x => x.name === m.selected))
+        const start = Math.max(0, Math.min(Math.floor(at / perColumn / subColumns) * subColumns, columns - subColumns))
+        const wide: Shown = { g, items: g.all, more: 0, isWide: true, perColumn, subColumns, start }
         rows.push({ boxes: [wide], height: shownRows(wide), top: 0 })
         continue
       }
       const items = g.all.slice(0, Math.min(g.preferred, cap))
-      pair.push({ g, items, more: g.all.length - items.length, isWide: false, perColumn: items.length, subColumns: 1 })
+      pair.push({ g, items, more: g.all.length - items.length, isWide: false, perColumn: items.length, subColumns: 1, start: 0 })
       if (pair.length === n) flush()
     }
     flush()
@@ -300,7 +307,8 @@ function layout(c: Catalog, m: Menu, leftW: number, maxRows: number): Layout {
   }
 
   // Where each command is drawn, in reading order: the strip, then each row's
-  // boxes left to right, a box top to bottom (an open box column by column).
+  // boxes left to right, a box top to bottom (an open box column by column,
+  // the columns out of view placed beyond its edges).
   const spots: Spot[] = []
   if (strip) {
     let x = 2 + 'Frequent'.length + 3
@@ -314,7 +322,7 @@ function layout(c: Catalog, m: Menu, leftW: number, maxRows: number): Layout {
     r.boxes.forEach((s, ci) => {
       s.items.forEach((it, i) => {
         if (s.isWide) {
-          const col = Math.floor(i / s.perColumn)
+          const col = Math.floor(i / s.perColumn) - s.start
           spots.push({ name: it.name, x: 2 + col * Math.floor((leftW - 4) / s.subColumns), y: y0 + r.top + 2 + (i % s.perColumn) })
         } else {
           spots.push({ name: it.name, x: ci * (boxW + 1) + 2, y: y0 + r.top + 2 + i })
@@ -323,9 +331,17 @@ function layout(c: Catalog, m: Menu, leftW: number, maxRows: number): Layout {
     })
   }
   // The highlighted command when none is picked: the first in group order.
-  const first = strip?.all[0]?.name ?? boxesAll.flatMap(g => g.all)[0]?.name
+  const first = strip?.all[0]?.name ?? boxes.flatMap(g => g.all)[0]?.name
   const legacy = boxesAll.some(g => g.id === 'legacy') ? undefined : gs.find(g => g.id === 'legacy')
   return { strip, rows, boxW, spots, first, legacy }
+}
+
+// How many of an open box's commands sit in columns out of view, each side.
+function scrollHint(s: Shown): string {
+  const before = s.start * s.perColumn
+  const after = Math.max(0, s.items.length - (s.start + s.subColumns) * s.perColumn)
+  const parts = [before ? `◂ ${before} more` : '', after ? `${after} more ▸` : ''].filter(Boolean)
+  return parts.length ? `${parts.join(' · ')}   ` : ''
 }
 
 // The band's size as last drawn: moves are made on that layout.
@@ -572,7 +588,7 @@ export const register: Register = (on, options) => {
     const toggle = (s: Shown) =>
       s.isWide ? (
         <Button key={`less:${s.g.id}`} plain dimColor onPress={() => update($, menuA, v => ({ ...v, expanded: [] }))}>
-          {s.more > 0 ? `▾ fewer (${s.more} more when searched)` : '▾ fewer'}
+          {`${scrollHint(s)}▾ fewer`}
         </Button>
       ) : s.more > 0 ? (
         <Button key={`more:${s.g.id}`} plain dimColor onPress={() => update($, menuA, v => ({ ...v, expanded: [s.g.id] }))}>
@@ -602,7 +618,7 @@ export const register: Register = (on, options) => {
             <Box flexDirection="row">
               {Array.from({ length: s.subColumns }, (_, k) => (
                 <Box key={`sub:${s.g.id}:${k}`} flexDirection="column" width={subW}>
-                  {s.items.slice(k * s.perColumn, (k + 1) * s.perColumn).map(x => entry(x, subW - 1))}
+                  {s.items.slice((s.start + k) * s.perColumn, (s.start + k + 1) * s.perColumn).map(x => entry(x, subW - 1))}
                 </Box>
               ))}
             </Box>
