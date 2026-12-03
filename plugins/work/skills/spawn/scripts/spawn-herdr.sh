@@ -16,7 +16,7 @@
 #   --role <r>          label work.role (default: $ORCH_ROLE); master or worker
 #   --project <p>       label work.project (default: this terminal's label)
 #   --unit <u>          label work.unit
-#   --machine <m>       run on this Herdr machine; default: default_machine in the untracked config
+#   --machine <m>       run on this Herdr machine; default: the machine this script runs on
 #   --tab-name <n>      name for the new tab (default: the session name)
 #   --away              put the new tab away (Herdr settled tab: its terminals keep running, it leaves the tab strip, Herdr brings it back when an agent in it needs the person); only when the Herdr app runs and the tab exists, never for a stalled start, ignored with --replace
 #   --window-name, --session   accepted and ignored (tmux options)
@@ -28,7 +28,6 @@
 # Env:
 #   SPAWN_SETTLE          seconds to wait for the session to get past start-up (default: 60); on a timeout the terminal still gets its tab, work.state=stalled, the screen is printed and the exit code is 1
 #   SPAWN_TRUST_ACCEPT    0 stops at the folder-trust dialog instead of accepting it (default: 1)
-#   WORK_CONFIG           untracked config (default: ${XDG_CONFIG_HOME:-$HOME/.config}/agent-marketplace/work/config.json)
 # Prints: target=<address> terminal=<address> session=<name> template=<name>
 #   and with --replace a second line, close: hc kill <replaced terminal>, for the caller to run as
 #   its very last step (the new session never touches the replaced terminal)
@@ -93,9 +92,7 @@ if [[ $replace -eq 1 ]]; then # the successor keeps the old terminal's identity 
 fi
 name=${name:-${SPAWN_NAME:-}} role=${role:-${ORCH_ROLE:-}}
 
-# Where the new session runs: --machine, else default_machine from the untracked config.
-cfg=${WORK_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/agent-marketplace/work/config.json}
-if [[ -z $machine && -f $cfg ]]; then machine=$(jq -r '.default_machine // empty' "$cfg"); fi
+# Where the new session runs: --machine, else the machine this script runs on.
 [[ $machine == local ]] && machine=""
 
 # Env travels in the command, because a template's command line is the only place it can go.
