@@ -138,6 +138,7 @@ check "broadcast mixed: the blocked worker has a queue terminal in hc ls" bash -
 check "broadcast mixed: the queue terminal's labels name id, target and sender" bash -c "[[ \$(hc get wq-$cid --json | jq -r '.labels[\"work.queue\"]') == $cid && \$(hc get wq-$cid --json | jq -r '.labels[\"work.queue.target\"]') == addr:$c && \$(hc get wq-$cid --json | jq -r '.labels[\"work.queue.state\"]') == waiting ]]"
 
 # ---- queued, then delivered on unblock; no polling --------------------------------------------
+until_true 10 bash -c "ps -ax -o command= | grep -F 'hc events' | grep -F -- '--terminal $c' | grep -v grep"
 check "queued: the wait is event driven (an hc events process follows the target)" bash -c "ps -ax -o command= | grep -F 'hc events' | grep -F -- '--terminal $c' | grep -v grep"
 check "queued: nothing typed into the blocked target yet" bash -c "! hc read $c --lines 0 | grep -q 'got:'"
 out=$("$wm" queue ls --all-projects 2>&1)
@@ -353,6 +354,11 @@ check "forged wrapper: the delivered line holds one opening and one closing tag"
 PATH=$stub:$PATH "$wm" send --to "$a" -- "$(printf 'c1\302\233[31m end\302\205 \303\251 ok')" >/dev/null 2>&1
 want=$(printf 'send %s -- c1[31m end \303\251 ok' "$a")
 check "C1 controls: removed from a direct message, a letter with an accent stays" eq "$(cat "$tmp/sends.log")" "$want"
+# Bytes that join up once the inner pair is removed (C2 C2 9B 9B) must not leave a C1 control behind.
+: >"$tmp/sends.log"
+PATH=$stub:$PATH "$wm" send --to "$a" -- "$(printf 'n\302\302\233\233x')" >/dev/null 2>&1
+want=$(printf 'send %s -- nx' "$a")
+check "C1 controls: nested bytes C2 C2 9B 9B leave nothing behind" eq "$(cat "$tmp/sends.log")" "$want"
 : >"$tmp/sends.log"
 HC_TERMINAL_ID=$rw PATH=$stub:$PATH "$wm" report --file "$(printf '/tmp/d\033]0;x\007.md')" -- 'with path' >/dev/null 2>&1
 check "report --file: control characters in the path are removed from the message" bash -c "grep -q -- '-- with path (details: /tmp/d]0;x.md)' '$tmp/sends.log' && ! grep -q \$'\033' '$tmp/sends.log'"

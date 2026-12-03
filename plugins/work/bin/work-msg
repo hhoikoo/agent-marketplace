@@ -37,9 +37,13 @@ load_self() {
   self_project=$(jq -r '.labels["work.project"] // empty' <<<"$rec")
 }
 
-# Remove control characters from stdin: C0 controls other than newline and tab, DEL, and the UTF-8 C1 controls U+0080 to U+009F (bytes C2 80 to C2 9F, which a terminal reads as escape sequences such as CSI and OSC).
+# Remove the UTF-8 C1 controls U+0080 to U+009F (bytes C2 80 to C2 9F, which a terminal reads as escape sequences such as CSI and OSC) from stdin. The substitution repeats until nothing is left to remove, so bytes that join up after a removal (C2 C2 9B 9B) go too.
+strip_c1() {
+  LC_ALL=C sed -e ':again' -e "s/$(printf '\302')[$(printf '\200')-$(printf '\237')]//g;t again"
+}
+# Remove control characters from stdin: C0 controls other than newline and tab, DEL, then the C1 controls.
 strip_ctl() {
-  LC_ALL=C tr -d '\000-\010\013-\037\177' | LC_ALL=C sed "s/$(printf '\302')[$(printf '\200')-$(printf '\237')]//g"
+  LC_ALL=C tr -d '\000-\010\013-\037\177' | strip_c1
 }
 
 # Parse the part after the options: needs "--" first, then the message words.
@@ -275,7 +279,7 @@ cmd_wait() {
   [[ ${1:-} == -- ]] && shift
   local who=${from:-unknown} amp='&amp;' lt='&lt;' gt='&gt;' body
   [[ -n $fname ]] && who="$who $fname"
-  who=$(printf '%s' "$who" | LC_ALL=C tr -d '\000-\037\177' | LC_ALL=C sed "s/$(printf '\302')[$(printf '\200')-$(printf '\237')]//g")
+  who=$(printf '%s' "$who" | LC_ALL=C tr -d '\000-\037\177' | strip_c1)
   who=${who//\"/}
   who=${who//&/"$amp"}
   who=${who//</"$lt"}
