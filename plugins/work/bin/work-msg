@@ -282,7 +282,7 @@ cmd_wait() {
   fifo_dir=$(mktemp -d "${TMPDIR:-/tmp}/work-msg.XXXXXX") || exit 1
   fifo=$fifo_dir/ev
   mkfifo "$fifo" || exit 1
-  trap '[[ -n $ev_pid ]] && kill "$ev_pid" 2>/dev/null; rm -rf "${fifo_dir:?}"' EXIT
+  trap '[[ -n $ev_pid ]] && { kill "$ev_pid"; wait "$ev_pid"; } 2>/dev/null; rm -rf "${fifo_dir:?}"' EXIT
   finish() { # finish <state> <reason> <exit code>
     hc label "$HC_TERMINAL_ID" "work.queue.state=$1" ${2:+"work.queue.reason=$2"} ${addr:+"work.queue.to=$addr"} >/dev/null 2>&1
     exit "$3"
