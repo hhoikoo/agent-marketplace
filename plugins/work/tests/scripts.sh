@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests for the Herdr helper scripts of the work plugin: set-resume.sh (plain and wrapper templates), the SessionStart hook (top level, nested, outside
-# Herdr) and spawn-herdr.sh (names, quoting, remote kickoff, WORK_MSG, Codex dialogs). work-msg has its own tests in work-msg.sh.
+# Herdr) and spawn-herdr.sh (names, quoting, remote kickoff, WORK_MSG, Codex and Claude startup dialogs). work-msg has its own tests in work-msg.sh.
 # Needs a scratch Herdr core, set up as in backends.sh; it never touches the default one:
 #   export HC_SESSION=<scratch name> XDG_CONFIG_HOME=<short scratch dir>/config XDG_STATE_HOME=... XDG_DATA_HOME=... XDG_CACHE_HOME=...
 #   env -u TMUX -u TMUX_PANE hc server start      # also unset CLAUDE_* and HC_* first
@@ -224,6 +224,16 @@ out=$(SPAWN_SETTLE=4 "$spawn" --template st-codex-unknown --name tcu --role work
 w=$(sed -n 's/^target=\([^ ]*\) .*/\1/p' <<<"$out")
 [[ -n $w ]] && echo "$w" >>"$made"
 check "codex unknown dialog: not answered, stalled, shown in the output" bash -c "[[ \$(hc get '$w' --json | jq -r '.labels[\"work.state\"]') == stalled ]] && grep -q 'Something else needs a decision' <<<'$out' && hc read '$w' --lines 0 | grep -q 'Something else'"
+# Claude first-run dialogs: spawn answers the autocompact notice with Esc and the auto-mode offer with Down and Enter on "No, keep ...", and no other key.
+template st-claude-fresh "env WRONGKEY_FILE=$tmp/wrongkey-claude $here/fake-claude.sh"
+export HC_TERMINAL_ID=$mm
+out=$(SPAWN_SETTLE=40 "$spawn" --template st-claude-fresh --name tcf --role worker --project tsx "$tmp/prompt.md" 2>&1)
+rc=$?
+w=$(sed -n 's/^target=\([^ ]*\) .*/\1/p' <<<"$out")
+[[ -n $w ]] && echo "$w" >>"$made"
+check "claude first-run dialogs: spawn gets past both and exits 0" eq "$rc" 0
+check "claude first-run dialogs: work.state is running and the first task arrived" bash -c "[[ \$(hc get '$w' --json | jq -r '.labels[\"work.state\"]') == running ]] && hc read '$w' --lines 0 | grep -q 'task: Read '"
+check "claude first-run dialogs: no wrong key was sent" bash -c "[[ ! -e '$tmp/wrongkey-claude' ]]"
 unset HC_TERMINAL_ID
 
 echo "$((total - fails)) of $total checks passed"

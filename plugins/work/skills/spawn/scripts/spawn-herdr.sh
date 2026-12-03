@@ -20,6 +20,7 @@
 #   --tab-name <n>      name for the new tab (default: the session name)
 #   --away              put the new tab away (Herdr settled tab: its terminals keep running, it leaves the tab strip, Herdr brings it back when an agent in it needs the person); only when the Herdr app runs and the tab exists, never for a stalled start, ignored with --replace
 #   --window-name, --session   accepted and ignored (tmux options)
+# For Claude the wait also answers two first-run dialogs: Esc for the autocompact notice (keeps the current setting) and "No, keep ..." for the offer to make auto mode the default (keeps the permission mode), so that a fresh host does not stall; both are recorded in Claude's own state file, which no settings key can pre-fill.
 # For Codex the wait also answers its startup dialogs: Esc for hooks review and the update prompt (hooks are never trusted, the update never chosen), "Use existing model" for the model notice.
 # Workers (role worker) start with --keep and --outlive-parent. Without --replace the terminal is
 # also given a background tab in the master's space when the Herdr app is running.
@@ -33,7 +34,7 @@
 #   its very last step (the new session never touches the replaced terminal)
 set -euo pipefail
 
-usage() { sed -n '3,31p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '3,32p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 need() { [[ $1 -ge 2 ]] || usage; }
 die() { echo "$*" >&2; exit 1; }
 
@@ -252,7 +253,7 @@ stall() {
 deadline=$((SECONDS + ${SPAWN_SETTLE:-60})) accepted=0
 is_codex=0
 if [[ $template == *codex* || $tpl_cmd =~ (^|[[:space:]/])codex([[:space:]]|$) ]]; then is_codex=1; fi
-answered=0 answered_at=-10
+answered=0 answered_at=-10 dialog_at=-10
 # Codex shows its startup dialogs with a null status. Answer only the three known ones, from the last lines of the screen: Esc skips hooks review (stores nothing, trusts nothing) and the update prompt (never "Update now"); the model notice gets "Use existing model".
 codex_dialog() {
   local s l
@@ -289,7 +290,17 @@ while :; do
     "" | null) [[ $is_codex -eq 0 ]] || codex_dialog ;;
     blocked)
       s=$(screen)
-      if grep -qiE 'trust (this|the contents)' <<<"$s"; then
+      if grep -qF 'Autocompact now defaults to' <<<"$s"; then
+        # First-run notice. No settings key turns it off (it is recorded in Claude's own state file), and Esc keeps the current compaction setting.
+        if [[ $((SECONDS - dialog_at)) -ge 2 ]]; then hc keys "$addr" esc >/dev/null || true; dialog_at=$SECONDS; fi
+      elif grep -qF 'Make auto mode your default permission mode?' <<<"$s"; then
+        # First-run offer. Pick "No, keep ...": the session stays in the permission mode it started in, and no setting changes.
+        if grep -qE '^ *[❯>] +No, keep' <<<"$s"; then
+          if [[ $((SECONDS - dialog_at)) -ge 2 ]]; then hc keys "$addr" enter >/dev/null || true; dialog_at=$SECONDS; fi
+        elif [[ $((SECONDS - dialog_at)) -ge 2 ]]; then
+          hc keys "$addr" down >/dev/null || true; dialog_at=$SECONDS
+        fi
+      elif grep -qiE 'trust (this|the contents)' <<<"$s"; then
         if [[ ${SPAWN_TRUST_ACCEPT:-1} == 0 ]]; then
           restore
           die "$addr: '$cwd' is not a trusted folder and SPAWN_TRUST_ACCEPT=0; have the user accept the dialog in $addr"
