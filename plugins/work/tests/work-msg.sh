@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests for plugins/work/bin/work-msg: delivery, queued delivery while the target is blocked, the queue surviving its sender, a target that ends while queued, a master replaced while a report is queued, broadcast with mixed targets, label and name targets, refused --force, the caller excluded, dashes in messages, queue ls and queue rm, workers.
+# Tests for plugins/work/bin/work-msg: delivery, queued delivery while the target is blocked, the queue surviving its sender, a target that ends while queued, a master replaced while a report is queued, a target or successor master that is still starting (hc exit 5), broadcast with mixed targets, label and name targets, refused --force, the caller excluded, dashes in messages, queue ls and queue rm, workers.
 # Needs a scratch Herdr core, set up as in backends.sh; it never touches the default one:
 #   export HC_SESSION=<scratch name> XDG_CONFIG_HOME=<short scratch dir>/config XDG_STATE_HOME=... XDG_DATA_HOME=... XDG_CACHE_HOME=...
 #   env -u TMUX -u TMUX_PANE hc server start      # also unset CLAUDE_* and HC_* first
@@ -233,6 +233,40 @@ sleep 1.5
 hc label "$nm" work.role=master work.project=tnm >/dev/null
 until_true 30 bash -c "[[ \$(hc get wq-$nid --json | jq -r '.labels[\"work.queue.state\"]') == delivered ]]"
 check "report with no master: delivered when a master appears" bash -c "hc read $nm --lines 0 | tr -d '\n' | grep -qF 'nobody home'"
+
+# ---- a target that is still starting (hc exit 5) queues instead of failing --------------------
+# An agent that prints boot output for 10 seconds (longer than hc waits for a starting terminal to settle) and reports its status only then. hc refuses a send in its first moments (exit 5, still starting).
+cat >"$tmp/late.sh" <<'EOS'
+#!/usr/bin/env bash
+for _ in $(seq 1 25); do printf 'booting\n'; sleep 0.4; done
+printf '\033]7501;state=idle\007'
+while IFS= read -r line; do printf 'got: %s\n' "$line"; done
+EOS
+chmod +x "$tmp/late.sh"
+mklate() { mk "$1" "${@:2}" -- "$tmp/late.sh"; }
+l=$(mklate twm-late work.role=worker work.project=twm work.name=twm-late)
+out=$("$wm" send --to "$l" -- 'to a late agent' 2>&1)
+rc=$?
+lid=$(awk '{print $3}' <<<"$out")
+check "starting target: a direct send queues (exit 9), it does not fail" bash -c "[[ $rc -eq 9 && '$out' == '$l queued '* ]]"
+until_true 30 bash -c "[[ \$(hc get wq-$lid --json | jq -r '.labels[\"work.queue.state\"]') == delivered ]]"
+check "starting target: the queued message is delivered" eq "$(label "wq-$lid" work.queue.state)" delivered
+until_true 8 got "$l" 'got: (queued, from unknown) to a late agent'
+check "starting target: the agent received it exactly once" bash -c "[[ \$(hc read $l --lines 0 | grep -c 'got: (queued, from unknown) to a late agent') -eq 1 ]]"
+# A report queued for master:<p> reaches a successor that claims the label while its terminal is still starting.
+lw=$(mk twm-lworker work.role=worker work.project=tl work.name=tl-w -- sleep 600)
+out=$(HC_TERMINAL_ID=$lw "$wm" report -- 'for the late master' 2>&1)
+lrid=$(awk '{print $3}' <<<"$out")
+check "late master: the report with no master is queued" bash -c "[[ '$out' == 'master:tl queued '* ]]"
+until_true 15 got "wq-$lrid" 'waiting to deliver'
+sleep 1.5 # the queue terminal is subscribed to hc events before the successor appears
+lm=$(mklate twm-lmaster)
+hc label "$lm" work.role=master work.project=tl work.name=tl-master >/dev/null
+until_true 30 bash -c "[[ \$(hc get wq-$lrid --json | jq -r '.labels[\"work.queue.state\"]') == delivered ]]"
+check "late master: the entry is delivered, not failed" eq "$(label "wq-$lrid" work.queue.state)" delivered
+until_true 8 got "$lm" 'for the late master'
+check "late master: the successor received the report" got "$lm" 'for the late master'
+check "late master: the entry records the address it was delivered to" eq "$(label "wq-$lrid" work.queue.to)" "$lm"
 
 # ---- queue ls, queue rm -----------------------------------------------------------------------
 f=$(mkblocked twm-f work.role=worker work.project=twm work.name=twm-f)

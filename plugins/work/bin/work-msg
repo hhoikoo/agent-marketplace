@@ -10,7 +10,7 @@
 # A target is a terminal name, an address (t7, machine/t7) or a label selector key=value[,key=value]. send takes a selector only when it matches one terminal; broadcast takes any selector. The message always goes after --, so text that starts with dashes arrives as text; several words after -- are joined with spaces. --force and -f before the -- are refused and nothing is ever sent with hc's --force. Nothing is ever sent to the calling terminal: send and report refuse it, broadcast skips it.
 # report finds its master at the moment of sending: the terminal labelled work.role=master with the same work.project as the caller, so a successor master after a handover gets it.
 # Output: one line per target, <address> delivered, <address> queued <id> or <address> failed (<rc>). A report with no master at that moment prints master:<project> queued <id>.
-# Queued delivery: when hc send refuses because the target is blocked (hc exit 9), or a report finds no master, work-msg starts one kept background terminal named wq-<id>, labelled work.role=queue, work.queue=<id>, work.queue.target, work.queue.from and work.queue.state=waiting, and returns. That terminal follows the target with hc events (no polling and no retries), sends the message once the target is no longer blocked, then sets work.queue.state=delivered and exits. If the target finishes or is removed it sets work.queue.state=failed with work.queue.reason and exits with 1. For a report it follows whichever terminal holds work.role=master for the project, so a successor receives it. The terminal has no parent, so it outlives the sender. A message delivered from the queue starts with "(queued, from <address> <name>) ". Finished entries stay in the queue list until work-msg queue rm removes them.
+# Queued delivery: when hc send refuses because the target is blocked (hc exit 9) or still starting (hc exit 5, its output has not settled), or a report finds no master, work-msg starts one kept background terminal named wq-<id>, labelled work.role=queue, work.queue=<id>, work.queue.target, work.queue.from and work.queue.state=waiting, and returns. That terminal follows the target with hc events (no polling while the target is blocked), sends the message once the target is no longer blocked or starting, then sets work.queue.state=delivered and exits. If the target finishes or is removed it sets work.queue.state=failed with work.queue.reason and exits with 1. For a report it follows whichever terminal holds work.role=master for the project, so a successor receives it. The terminal has no parent, so it outlives the sender. hc emits no event when a starting terminal's output settles, so after a send refused as still starting the terminal also retries every 2 seconds until hc accepts (hc ends its startup window by itself, so this is short). A message delivered from the queue starts with "(queued, from <address> <name>) ". Finished entries stay in the queue list until work-msg queue rm removes them.
 # Exit (summary of a send, report or broadcast): 0 every target delivered; 1 at least one failed; 9 none failed but at least one queued; 2 usage error, --force, or a send to the calling terminal; 3 no terminal matches the target. queue rm exits 3 for an unknown id. Failure takes precedence over queued.
 # Needs hc and jq; bash 3.2 compatible. Inside a Herdr terminal $HC_TERMINAL_ID names the sender; report and workers without --project need it.
 set -uo pipefail
@@ -97,7 +97,7 @@ send_to() {
   rc=$?
   case $rc in
     0) echo "$addr delivered"; d_count=$((d_count + 1)) ;;
-    9)
+    9 | 5) # blocked, or still starting: queue it
       if id=$(enqueue "$qkind" "$qtarget"); then
         echo "$addr queued $id"; q_count=$((q_count + 1))
       else
@@ -255,7 +255,7 @@ cmd_wait() {
   [[ -n $fname ]] && who="$who $fname"
   text="(queued, from $who) $*"
   [[ -n ${HC_TERMINAL_ID:-} ]] || die "_wait runs inside a Herdr terminal"
-  local fifo_dir fifo ev_pid="" line kind_ev addr out rc reason=""
+  local fifo_dir fifo ev_pid="" line kind_ev addr out rc rrc reason="" retry=0
   fifo_dir=$(mktemp -d "${TMPDIR:-/tmp}/work-msg.XXXXXX") || exit 1
   fifo=$fifo_dir/ev
   mkfifo "$fifo" || exit 1
@@ -277,8 +277,17 @@ cmd_wait() {
   addr=""
   echo "waiting to deliver to $kind:$target"
   # The first line is a snapshot, so a target that already left blocked is served at once and no change is missed between the check and the subscription.
-  while IFS= read -r -u 3 line; do
-    kind_ev=$(jq -r 'if .method == "event" then .params.type + ":" + (.params.data.status.state // "" | tostring) else "snapshot" end' <<<"$line" 2>/dev/null) || kind_ev=unknown
+  # After a send refused as still starting, wait for the next event but at most 2 seconds: hc emits no event when output settles.
+  while :; do
+    if [[ $retry -eq 1 ]]; then IFS= read -r -t 2 -u 3 line; rrc=$?; else IFS= read -r -u 3 line; rrc=$?; fi
+    if [[ $rrc -gt 128 ]]; then
+      line=""; kind_ev=timer
+    elif [[ $rrc -ne 0 ]]; then
+      break
+    else
+      kind_ev=$(jq -r 'if .method == "event" then .params.type + ":" + (.params.data.status.state // "" | tostring) else "snapshot" end' <<<"$line" 2>/dev/null) || kind_ev=unknown
+    fi
+    retry=0
     [[ $kind_ev == status:blocked ]] && continue
     if [[ $kind == addr ]]; then
       addr=$target
@@ -290,7 +299,8 @@ cmd_wait() {
     rc=$?
     case $rc in
       0) echo "delivered to $addr"; finish delivered "" 0 ;;
-      9) ;; # still blocked
+      9) ;; # still blocked: the next status event wakes us
+      5) retry=1 ;; # still starting: no event comes when its output settles, so retry on a timer as well
       3 | 11)
         if [[ $kind == addr ]]; then
           if [[ $rc -eq 11 ]]; then reason="target-finished"; else reason="target-gone"; fi
