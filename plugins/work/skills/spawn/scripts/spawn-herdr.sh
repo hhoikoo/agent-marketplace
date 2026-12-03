@@ -189,28 +189,46 @@ addr=$(jq -r '.address' <<<"$out")
 
 # Background tab in the master's space, when the Herdr app is running; the terminal works without it.
 place_tab() {
-  local settle=${1:-0}
-  if [[ $replace -eq 0 ]] && command -v herdr-app >/dev/null 2>&1 && herdr-app status >/dev/null 2>&1; then
-    # The owner may be looking at another space than the master's, and both a new tab and terminal.keep bring themselves to the front; note the space and tab on show and go back to them, so a worker opens in the background.
-    local shown shown_space tab="" space="" i
-    shown=$(herdr-app status 2>/dev/null | jq -r '.tab // empty')
-    shown_space=$(herdr-app status 2>/dev/null | jq -r '.space // empty')
+  local settle=${1:-0} app_status
+  if [[ $replace -eq 0 ]] && command -v herdr-app >/dev/null 2>&1 && app_status=$(herdr-app status 2>/dev/null); then
+    # The owner may be looking at another space than the master's, and both a new tab and terminal.keep bring themselves to the front; note the space and tab on show (one status call, so the pair is consistent) and put them back afterwards, so a worker opens in the background.
+    local shown shown_space tab="" space="" space_prev="" i cur_space cur_tab new_space prev_tab ls_json
+    read -r shown_space shown < <(jq -r '[.space // "-", .tab // "-"] | @tsv' <<<"$app_status" 2>/dev/null) || true
+    [[ ${shown_space:--} != - ]] || shown_space=""
+    [[ ${shown:--} != - ]] || shown=""
     # terminal.keep takes no space and puts the tab in the space on show. A terminal labelled herdr.space is adopted by the app into that space as a new tab, so the label is set to the spawning terminal's space (a terminal on another machine cannot take a local space id), then the tab is waited for. Without a space, or when the app has not adopted it in time, terminal.keep places it.
     [[ -z $machine && -n ${HC_TERMINAL_ID:-} ]] && space=$(hc get "$HC_TERMINAL_ID" --json 2>/dev/null | jq -r '.labels["herdr.space"] // empty')
     if [[ -n $space ]] && hc label "$addr" "herdr.space=$space" >/dev/null 2>&1; then
+      # The tab the master's space has on show before the adoption, so it can be selected again if the adoption puts the new tab in front.
+      space_prev=$(herdr-app ls 2>/dev/null | jq -r --arg s "$space" '[.spaces[] | select(.id == $s) | .tabs[] | select(.active) | .id][0] // empty')
       for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
         tab=$(herdr-app ls 2>/dev/null | jq -r --arg t "$addr" '[.spaces[].tabs[] | select(any(.terminals[]; .terminal == $t)) | .id][0] // empty')
         [[ -n $tab ]] && break
         sleep 0.2
       done
+      # Not adopted in time: take the label off, so a late adoption cannot add a second tab next to the one terminal.keep makes.
+      [[ -n $tab ]] || hc label "$addr" "herdr.space=" >/dev/null 2>&1 || true
     fi
     if [[ -n $tab ]] || herdr-app 'do' terminal.keep "{\"terminal\":\"$addr\",\"place\":\"tab\"}" >/dev/null 2>&1; then
       # The tab id is the terminal's herdr.tab label; without it the tab keeps its number.
       [[ -n $tab ]] || tab=$(hc get "$addr" --json | jq -r '.labels["herdr.tab"] // empty')
+      # Tab ids are global (checked in the app: tab.rename reaches a tab of a space that is not on show), so the rename needs no space on show.
       [[ -z $tab ]] || herdr-app 'do' tab.rename "$(jq -nc --arg n "${tabname:-${name:-$template}}" --arg t "$tab" '{id:$t,name:$n}')" >/dev/null 2>&1 || true
-      # Space first, because a tab id selects only within the space on show.
-      [[ -z $shown_space ]] || herdr-app 'do' space.select "$(jq -nc --arg s "$shown_space" '{id:$s}')" >/dev/null 2>&1 || true
-      [[ -z $shown ]] || herdr-app 'do' tab.select "$(jq -nc --arg t "$shown" '{id:$t}')" >/dev/null 2>&1 || true
+      # Put back only what this spawn moved: look at what is on show now. If the owner has gone to another space or tab meanwhile, leave it.
+      ls_json=$(herdr-app ls 2>/dev/null || true)
+      new_space=$(jq -r --arg t "$tab" '[.spaces[] | select(any(.tabs[]; .id == $t)) | .id][0] // empty' <<<"$ls_json" 2>/dev/null || true)
+      read -r cur_space cur_tab < <(herdr-app status 2>/dev/null | jq -r '[.space // "-", .tab // "-"] | @tsv') || true
+      if [[ -n $new_space && ${cur_space:--} == "$new_space" ]]; then
+        # The space of the new tab is on show. If the new tab is in front, the tab that was in front there comes back first (a tab id works while its space is on show).
+        if [[ ${cur_tab:--} == "$tab" ]]; then
+          if [[ $new_space == "$shown_space" ]]; then prev_tab=$shown; else prev_tab=$space_prev; fi
+          [[ -z $prev_tab ]] || herdr-app 'do' tab.select "$(jq -nc --arg t "$prev_tab" '{id:$t}')" >/dev/null 2>&1 || true
+        fi
+        # That space was not the owner's: go back to the owner's space, which shows the tab it had.
+        if [[ -n $shown_space && $new_space != "$shown_space" ]]; then
+          herdr-app 'do' space.select "$(jq -nc --arg s "$shown_space" '{id:$s}')" >/dev/null 2>&1 || true
+        fi
+      fi
       # Put away last, after the owner's view is back, so settling never moves what is shown. Only a tab that exists and only when asked; a stalled start never gets here with settle=1.
       [[ $settle -eq 1 && $away -eq 1 && -n $tab ]] && { herdr-app 'do' tab.settle "$(jq -nc --arg t "$tab" '{id:$t}')" >/dev/null 2>&1 || true; }
     fi

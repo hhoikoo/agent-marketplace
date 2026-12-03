@@ -165,25 +165,34 @@ COPY_FAILS=1 PATH=$stub:$PATH "$here/../skills/spawn/scripts/spawn-herdr.sh" --t
 rc=$?
 check "remote copy fails and prompt too long: spawn refuses" eq "$rc" 1
 
-# --away: the new tab is settled only when asked, only when the Herdr app answers and the tab exists. A stub herdr-app records its calls.
+# --away and putting the owner's view back: a stub herdr-app records its calls. The first status call is the owner's view (space s1, tab t1); later ones return $STUB_SPACE and $STUB_FRONT, what is on show after the spawn. The worker's terminal t99 is in tab tab9 of space s1, whose tab on show is t1.
 cat >"$stub/herdr-app" <<EOS
 #!/usr/bin/env bash
 case \$1 in
-  status) [[ -z \${APP_DOWN:-} ]] && echo '{"space":"s1","tab":"t1"}' ;;
+  status)
+    [[ -z \${APP_DOWN:-} ]] || exit 1
+    if [[ -e "$tmp/status-seen" ]]; then echo "{\\"space\\":\\"\${STUB_SPACE:-s1}\\",\\"tab\\":\\"\${STUB_FRONT:-t1}\\"}"; else touch "$tmp/status-seen"; echo '{"space":"s1","tab":"t1"}'; fi ;;
   do) echo "\$2 \$3" >>"$tmp/app-calls" ;;
-  ls) echo '{"spaces":[]}' ;;
+  ls) echo '{"spaces":[{"id":"s1","tabs":[{"id":"t1","active":true,"terminals":[]},{"id":"tab9","active":false,"terminals":[{"terminal":"t99"}]}]}]}' ;;
 esac
 EOS
 chmod +x "$stub/herdr-app"
-away() { local f=(); [[ $1 == none ]] || f=("$1"); shift; : >"$tmp/app-calls"; env "$@" PATH="$stub:$PATH" "$here/../skills/spawn/scripts/spawn-herdr.sh" ${f[@]+"${f[@]}"} --template st-dump --name tsa "$tmp/prompt.md" >/dev/null 2>&1; }
+away() { local f=(); [[ $1 == none ]] || f=("$1"); shift; : >"$tmp/app-calls"; rm -f "$tmp/status-seen"; env "$@" PATH="$stub:$PATH" "$here/../skills/spawn/scripts/spawn-herdr.sh" ${f[@]+"${f[@]}"} --template st-dump --name tsa "$tmp/prompt.md" >/dev/null 2>&1; }
 away --away STUB_TAB=tab9
-check "away: a started worker's tab is settled by its id, after the owner's tab is selected again" bash -c "grep -qx 'tab.settle {\"id\":\"tab9\"}' '$tmp/app-calls' && [[ \$(grep -n 'tab.select' '$tmp/app-calls' | cut -d: -f1) -lt \$(grep -n 'tab.settle' '$tmp/app-calls' | cut -d: -f1) ]]"
+check "away: a started worker's tab is renamed and settled by its id" bash -c "grep -q 'tab.rename .*tab9' '$tmp/app-calls' && grep -qx 'tab.settle {\"id\":\"tab9\"}' '$tmp/app-calls'"
+check "away: the owner's view was not moved, so nothing is selected" bash -c "! grep -q 'select' '$tmp/app-calls'"
 away none STUB_TAB=tab9
 check "away: without --away the tab is not settled" bash -c "! grep -q tab.settle '$tmp/app-calls'"
 away --away STUB_TAB=tab9 APP_DOWN=1
 check "away: without the Herdr app nothing is settled" bash -c "! grep -q tab.settle '$tmp/app-calls'"
 away --away STUB_TAB=
 check "away: no tab id, nothing is settled" bash -c "! grep -q tab.settle '$tmp/app-calls'"
+away none STUB_TAB=tab9 STUB_FRONT=tab9
+check "view: the new tab came to the front, so the tab that was in front is selected again" bash -c "grep -qx 'tab.select {\"id\":\"t1\"}' '$tmp/app-calls'"
+away none STUB_TAB=tab9 STUB_FRONT=t1 STUB_SPACE=s2
+check "view: the owner went to another space meanwhile, so nothing is put back" bash -c "! grep -q 'select' '$tmp/app-calls'"
+away none STUB_TAB=tab9 STUB_FRONT=t5
+check "view: the owner chose another tab meanwhile, so nothing is put back" bash -c "! grep -q 'select' '$tmp/app-calls'"
 
 # Codex startup dialogs: spawn answers hooks review and the update prompt with Esc and the model notice with "Use existing model", and answers nothing else; a start-up that never ends leaves the terminal with work.state=stalled and a non-zero exit.
 fc=$here/fake-codex.sh
