@@ -236,5 +236,18 @@ check "claude first-run dialogs: work.state is running and the first task arrive
 check "claude first-run dialogs: no wrong key was sent" bash -c "[[ ! -e '$tmp/wrongkey-claude' ]]"
 unset HC_TERMINAL_ID
 
+# The offer that comes after the first task: spawn has returned by then, and the detached watcher answers it.
+template st-claude-late "env FAKE_LATE=1 WRONGKEY_FILE=$tmp/wrongkey-late $here/fake-claude.sh"
+export HC_TERMINAL_ID=$mm
+out=$(SPAWN_SETTLE=40 "$spawn" --template st-claude-late --name tcl --role worker --project tsx "$tmp/prompt.md" 2>&1)
+rc=$?
+w=$(sed -n 's/^target=\([^ ]*\) .*/\1/p' <<<"$out")
+[[ -n $w ]] && echo "$w" >>"$made"
+check "claude offer after the first task: spawn exits 0 before the offer" eq "$rc" 0
+for _ in $(seq 40); do grep -q 'answered, task' <<<"$(hc read "$w" --lines 0)" && break; sleep 0.5; done
+check "claude offer after the first task: the watcher answers it with Down and Enter" bash -c "hc read '$w' --lines 0 | grep -q 'answered, task'"
+check "claude offer after the first task: no wrong key was sent" bash -c "[[ ! -e '$tmp/wrongkey-late' ]]"
+unset HC_TERMINAL_ID
+
 echo "$((total - fails)) of $total checks passed"
 [[ $fails -eq 0 ]]

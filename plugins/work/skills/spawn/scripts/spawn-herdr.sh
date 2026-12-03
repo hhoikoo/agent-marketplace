@@ -20,7 +20,7 @@
 #   --tab-name <n>      name for the new tab (default: the session name)
 #   --away              put the new tab away (Herdr settled tab: its terminals keep running, it leaves the tab strip, Herdr brings it back when an agent in it needs the person); only when the Herdr app runs and the tab exists, never for a stalled start, ignored with --replace
 #   --window-name, --session   accepted and ignored (tmux options)
-# For Claude the wait also answers two first-run dialogs: Esc for the autocompact notice (keeps the current setting) and "No, keep ..." for the offer to make auto mode the default (keeps the permission mode), so that a fresh host does not stall; both are recorded in Claude's own state file, which no settings key can pre-fill.
+# For Claude the wait also answers two first-run dialogs: Esc for the autocompact notice (keeps the current setting) and "No, keep ..." for the offer to make auto mode the default (keeps the permission mode), so that a fresh host does not stall; both are recorded in Claude's own state file, which no settings key can pre-fill. The offer also appears when the first task ends, after this script has returned, so a detached watcher answers it then (SPAWN_WATCH).
 # For Codex the wait also answers its startup dialogs: Esc for hooks review and the update prompt (hooks are never trusted, the update never chosen), "Use existing model" for the model notice.
 # Workers (role worker) start with --keep and --outlive-parent. Without --replace the terminal is
 # also given a background tab in the master's space when the Herdr app is running.
@@ -28,13 +28,14 @@
 # SPAWN_MODEL and SPAWN_TEMPLATE, so its own successor inherits them.
 # Env:
 #   SPAWN_SETTLE          seconds to wait for the session to get past start-up (default: 60); on a timeout the terminal still gets its tab, work.state=stalled, the screen is printed and the exit code is 1
+#   SPAWN_WATCH           seconds the detached Claude watcher waits for the end of the first task (default: 86400)
 #   SPAWN_TRUST_ACCEPT    0 stops at the folder-trust dialog instead of accepting it (default: 1)
 # Prints: target=<address> terminal=<address> session=<name> template=<name>
 #   and with --replace a second line, close: hc kill <replaced terminal>, for the caller to run as
 #   its very last step (the new session never touches the replaced terminal)
 set -euo pipefail
 
-usage() { sed -n '3,32p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '3,33p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 need() { [[ $1 -ge 2 ]] || usage; }
 die() { echo "$*" >&2; exit 1; }
 
@@ -248,6 +249,22 @@ stall() {
   exit 1
 }
 
+# After its first task a Claude session can stop on the auto-mode offer, when this script has long returned. A detached watcher answers it and the autocompact notice, which can follow it, and ends when the first task is done and no dialog is open, the terminal ends, or SPAWN_WATCH seconds (default 86400) pass. Codex has no such dialog.
+watch_late() {
+  local g st s idle=0 stop=$((SECONDS + ${SPAWN_WATCH:-86400}))
+  while [[ $SECONDS -lt $stop ]]; do
+    sleep 1
+    g=$(hc get "$addr" --json 2>/dev/null) || return 0
+    [[ $(jq -r '.state' <<<"$g") == live ]] || return 0
+    st=$(jq -r '(.status | if type == "object" then .state else . end) // empty' <<<"$g" 2>/dev/null || true)
+    case $st in
+      blocked) idle=0; s=$(screen); claude_dialog "$s" || true ;;
+      done) idle=$((idle + 1)); [[ $idle -lt 5 ]] || return 0 ;;
+      *) idle=0 ;;
+    esac
+  done
+}
+
 # Wait until the agent is past start-up. Answer the folder-trust dialog on the way: Claude's
 # default is "No, exit" and needs Down then Enter, Antigravity's default is "Yes" and needs Enter.
 deadline=$((SECONDS + ${SPAWN_SETTLE:-60})) accepted=0
@@ -279,6 +296,24 @@ codex_dialog() {
 }
 screen() { hc read "$addr" --lines 0 2>/dev/null || true; }
 last_lines() { screen | grep -v '^[[:space:]]*$' | tail -n "${1:-14}" || true; }
+# Claude's two first-run dialogs, answered from the screen text in $1; returns 1 when the screen shows neither. Both are recorded in Claude's own state file, which no settings key can pre-fill, so a fresh host shows them once. Each answer is sent at most once every 2 s.
+# The auto-mode offer appears as soon as the session is idle: at start-up when it has no task, and after its first task when it has one (the kickoff is a task). The wait below sees only the first case; watch_late sees the second.
+claude_dialog() {
+  local s=$1
+  if grep -qF 'Autocompact now defaults to' <<<"$s"; then
+    # No settings key turns it off, and Esc keeps the current compaction setting.
+    if [[ $((SECONDS - dialog_at)) -ge 2 ]]; then hc keys "$addr" esc >/dev/null || true; dialog_at=$SECONDS; fi
+  elif grep -qF 'Make auto mode your default permission mode?' <<<"$s"; then
+    # Pick "No, keep ...": the session stays in the permission mode it started in, and no setting changes.
+    if grep -qE '^ *[❯>] +No, keep' <<<"$s"; then
+      if [[ $((SECONDS - dialog_at)) -ge 2 ]]; then hc keys "$addr" enter >/dev/null || true; dialog_at=$SECONDS; fi
+    elif [[ $((SECONDS - dialog_at)) -ge 2 ]]; then
+      hc keys "$addr" down >/dev/null || true; dialog_at=$SECONDS
+    fi
+  else
+    return 1
+  fi
+}
 while :; do
   sleep 0.5
   g=$(hc get "$addr" --json 2>/dev/null) || { restore; die "$addr: session exited right after launch"; }
@@ -290,16 +325,7 @@ while :; do
     "" | null) [[ $is_codex -eq 0 ]] || codex_dialog ;;
     blocked)
       s=$(screen)
-      if grep -qF 'Autocompact now defaults to' <<<"$s"; then
-        # First-run notice. No settings key turns it off (it is recorded in Claude's own state file), and Esc keeps the current compaction setting.
-        if [[ $((SECONDS - dialog_at)) -ge 2 ]]; then hc keys "$addr" esc >/dev/null || true; dialog_at=$SECONDS; fi
-      elif grep -qF 'Make auto mode your default permission mode?' <<<"$s"; then
-        # First-run offer. Pick "No, keep ...": the session stays in the permission mode it started in, and no setting changes.
-        if grep -qE '^ *[❯>] +No, keep' <<<"$s"; then
-          if [[ $((SECONDS - dialog_at)) -ge 2 ]]; then hc keys "$addr" enter >/dev/null || true; dialog_at=$SECONDS; fi
-        elif [[ $((SECONDS - dialog_at)) -ge 2 ]]; then
-          hc keys "$addr" down >/dev/null || true; dialog_at=$SECONDS
-        fi
+      if claude_dialog "$s"; then :
       elif grep -qiE 'trust (this|the contents)' <<<"$s"; then
         if [[ ${SPAWN_TRUST_ACCEPT:-1} == 0 ]]; then
           restore
@@ -329,6 +355,9 @@ done
 
 hc label "$addr" "work.state=running" >/dev/null || true
 place_tab 1
+if [[ $is_codex -eq 0 ]]; then
+  watch_late >/dev/null 2>&1 </dev/null &
+fi
 
 echo "target=$addr terminal=$addr session=${name:-} template=$template"
 if [[ $replace -eq 1 ]]; then echo "close: hc kill $old"; fi
