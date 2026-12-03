@@ -150,7 +150,9 @@ check "unblocked: the target received the message exactly once, marked as queued
 check "unblocked: the queue terminal ended with exit 0" bash -c "hc get wq-$cid --json | jq -e '.state == \"finished\" and .exit_code == 0'"
 check "unblocked: nothing was written to a report file or label" bash -c "[[ -z \$(hc get $c --json | jq -r '.labels[\"work.report\"] // empty') ]]"
 out=$("$wm" queue ls --all-projects 2>&1)
-check "queue ls: the delivered entry is listed" bash -c "grep -q \"^$cid	delivered	\" <<<'$out'"
+check "queue ls: the delivered entry is not listed by default" bash -c "! grep -q \"^$cid	\" <<<'$out'"
+out=$("$wm" queue ls --all-projects --all 2>&1)
+check "queue ls --all: the delivered entry is listed" bash -c "grep -q \"^$cid	delivered	\" <<<'$out'"
 out=$("$wm" queue rm --finished 2>&1)
 check "queue rm --finished: clears delivered entries" bash -c "[[ \$(hc ls --all --json --label work.queue=$cid | jq '.terminals | length') -eq 0 ]]"
 
@@ -179,7 +181,9 @@ until_true 30 bash -c "[[ \$(hc get wq-$eid --json | jq -r '.labels[\"work.queue
 check "target ends: the queue entry is failed with a reason" bash -c "[[ \$(label wq-$eid work.queue.state) == failed && \$(label wq-$eid work.queue.reason) == target-finished ]]"
 check "target ends: the queue terminal ended with exit 1" bash -c "hc get wq-$eid --json | jq -e '.state == \"finished\" and .exit_code == 1'"
 out=$("$wm" queue ls --all-projects 2>&1)
-check "target ends: queue ls shows the failure and its reason" bash -c "grep -q \"^$eid	failed (target-finished)	\" <<<'$out'"
+check "target ends: queue ls hides the failed entry by default" bash -c "! grep -q \"^$eid	\" <<<'$out'"
+out=$("$wm" queue ls --all-projects --all 2>&1)
+check "target ends: queue ls --all shows the failure and its reason" bash -c "grep -q \"^$eid	failed (target-finished)	\" <<<'$out'"
 hc rm "$e" >/dev/null 2>&1
 e2=$(mkblocked twm-e2 work.role=worker work.project=twm)
 out=$("$wm" send --to "$e2" -- 'gone' 2>&1)
