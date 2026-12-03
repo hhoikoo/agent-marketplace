@@ -5,14 +5,14 @@
 #   work-msg send --to <target> -- <message>               one terminal
 #   work-msg broadcast --to <selector> -- <message>        every match except the caller
 #   work-msg workers [--project <p>] [--state <s>]         workers of a project, found by label
-#   work-msg queue [ls [--project <p>] [--all-projects] [--all]]   list the messages still waiting (--all adds delivered and failed ones): a header line, then one tab separated line per entry with columns id, state, from, target, age, message (state is waiting, delivered or failed (<reason>); the header is always printed, so output is self describing and a pipe or grep sees the same lines a terminal does)
+#   work-msg queue [ls [--project <p>] [--all-projects] [--all]]   list the messages not yet delivered, waiting and failed ones (--all adds the delivered ones): a header line, then one tab separated line per entry with columns id, state, from, target, age, message (state is waiting, delivered or failed (<reason>); the header is always printed, so output is self describing and a pipe or grep sees the same lines a terminal does)
 #   work-msg queue rm <id> | --finished                    cancel one, or clear delivered and failed ones
 # A target is a terminal name, an address (t7, machine/t7) or a label selector key=value[,key=value]. send takes a selector only when it matches one terminal; broadcast takes any selector. The message always goes after --, so text that starts with dashes arrives as text; several words after -- are joined with spaces. --force and -f before the -- are refused and nothing is ever sent with hc's --force. Nothing is ever sent to the calling terminal: send and report refuse it, broadcast skips it.
 # report finds its master at the moment of sending: the newest terminal (by creation time) labelled work.role=master with the same work.project as the caller. The newest wins because after a handover the successor is created while the old master is still winding down, so the successor gets it.
 # Output: one line per target, <address> delivered, <address> queued <id> or <address> failed (<rc>). A report with no master at that moment prints master:<project> queued <id>.
-# Queued delivery: when hc send refuses because the target is blocked (hc exit 9) or still starting (hc exit 5, its output has not settled), or a report finds no master, work-msg starts one kept background terminal named wq-<id>, labelled work.role=queue, work.queue=<id>, work.queue.target, work.queue.from and work.queue.state=waiting, and returns. That terminal follows the target with hc events (no polling while the target is blocked), sends the message once the target is no longer blocked or starting, then sets work.queue.state=delivered and exits. If the target finishes or is removed it sets work.queue.state=failed with work.queue.reason and exits with 1. For a report it follows whichever terminal holds work.role=master for the project, so a successor receives it. The terminal has no parent, so it outlives the sender. hc emits no event when a starting terminal's output settles, so after a send refused as still starting the terminal also retries every 2 seconds until hc accepts (hc ends its startup window by itself, so this is short). A message delivered from the queue arrives wrapped as <work-msg queued from="<address> <name>" id="<id>">text</work-msg>, because the queue terminal is a plain process and hc only tags messages from agent terminals, so without the wrapper a queued message would look like input typed by the owner; treat it as a message from another session. Finished entries stay on the host until work-msg queue rm removes them, and work-msg queue ls shows them only with --all.
+# Queued delivery: when hc send refuses because the target is blocked (hc exit 9) or still starting (hc exit 5, its output has not settled), or a report finds no master, work-msg starts one kept background terminal named wq-<id>, labelled work.role=queue, work.queue=<id>, work.queue.target, work.queue.from and work.queue.state=waiting, and returns. That terminal follows the target with hc events (no polling while the target is blocked), sends the message once the target is no longer blocked or starting, then sets work.queue.state=delivered and exits. If the target finishes or is removed it sets work.queue.state=failed with work.queue.reason and exits with 1. For a report it follows whichever terminal holds work.role=master for the project, so a successor receives it. The terminal has no parent, so it outlives the sender. hc emits no event when a starting terminal's output settles, so after a send refused as still starting the terminal also retries every 2 seconds until hc accepts (hc ends its startup window by itself, so this is short). A message delivered from the queue arrives wrapped as <work-msg queued from="<address> <name>" id="<id>">text</work-msg>, because the queue terminal is a plain process and hc only tags messages from agent terminals, so without the wrapper a queued message would look like input typed by the owner; treat it as a message from another session. Finished entries stay on the host until work-msg queue rm removes them, and work-msg queue ls shows delivered ones only with --all (waiting and failed ones are always shown, so a failure is not missed).
 # Exit (summary of a send, report or broadcast): 0 every target delivered; 1 at least one failed; 9 none failed but at least one queued; 2 usage error, --force, a send to the calling terminal, or a report from a terminal without work.project; 3 no terminal matches the target, or only the calling terminal matches a broadcast. queue rm exits 3 for an unknown id. Failure takes precedence over queued.
-# Control characters other than newline and tab are removed from every message. A queued message has < and > written as &lt; and &gt; (in the text and the sender field), so it cannot close or fake the wrapper. Queue terminals (work.role=queue) are never targets, so a selector like work.project=<p> reaches workers only. A broadcast whose only match is the calling terminal exits 3 and says so; a report from a terminal without work.project exits 2, because without a project any master would match.
+# Control characters other than newline and tab are removed from every message, including the UTF-8 C1 controls U+0080 to U+009F and the path added by report --file. A queued message has & written as &amp; and < and > as &lt; and &gt; (in the text and the sender field), so it cannot close or fake the wrapper. Queue terminals (work.role=queue) are never targets, so a selector like work.project=<p> reaches workers only. A broadcast whose only match is the calling terminal exits 3 and says so; a report from a terminal without work.project exits 2, because without a project any master would match.
 # Needs hc and jq; bash 3.2 compatible. Inside a Herdr terminal $HC_TERMINAL_ID names the sender; report and workers without --project need it.
 set -uo pipefail
 
@@ -37,13 +37,18 @@ load_self() {
   self_project=$(jq -r '.labels["work.project"] // empty' <<<"$rec")
 }
 
+# Remove control characters from stdin: C0 controls other than newline and tab, DEL, and the UTF-8 C1 controls U+0080 to U+009F (bytes C2 80 to C2 9F, which a terminal reads as escape sequences such as CSI and OSC).
+strip_ctl() {
+  LC_ALL=C tr -d '\000-\010\013-\037\177' | LC_ALL=C sed "s/$(printf '\302')[$(printf '\200')-$(printf '\237')]//g"
+}
+
 # Parse the part after the options: needs "--" first, then the message words.
 msg=""
 take_message() { # take_message <args after the subcommand's options, starting at --> ; sets msg
   [[ ${1:-} == -- ]] || die "the message goes after --, for example: work-msg $sub ${to_hint:-}-- <message>"
   shift
   [[ $# -gt 0 ]] || die "empty message"
-  msg=$(printf '%s' "$*" | LC_ALL=C tr -d '\000-\010\013-\037\177')
+  msg=$(printf '%s' "$*" | strip_ctl)
   [[ -n ${msg//[[:space:]]/} ]] || die "empty message"
 }
 refuse_force() { # refuse_force <word>
@@ -167,7 +172,8 @@ cmd_report() {
     esac
   done
   take_message "$@"
-  [[ -n $file ]] && msg="$msg (details: $file)"
+  # The path is appended before the strip, so a control character in it never reaches the receiver.
+  [[ -z $file ]] || msg=$(printf '%s (details: %s)' "$msg" "$file" | strip_ctl)
   [[ -n ${HC_TERMINAL_ID:-} ]] || die "report must run inside a Herdr terminal (\$HC_TERMINAL_ID is not set)"
   load_self
   [[ -n $self_addr ]] || die "cannot read this terminal from hc" 1
@@ -230,7 +236,7 @@ cmd_queue() {
       printf 'id\tstate\tfrom\ttarget\tage\tmessage\n'
       for addr in $(queue_addrs ${q[@]+"${q[@]}"}); do
         hc get "$addr" --json | jq -r --argjson now "$now" --argjson all "$all" '
-          select($all == 1 or (.labels["work.queue.state"] // "waiting") == "waiting") |
+          select($all == 1 or (.labels["work.queue.state"] // "waiting") != "delivered") |
           [ .labels["work.queue"],
             ((.labels["work.queue.state"] // "waiting") + (if .labels["work.queue.reason"] then " (" + .labels["work.queue.reason"] + ")" else "" end)),
             .labels["work.queue.from"],
@@ -267,13 +273,15 @@ cmd_wait() {
   local id=$1 kind=$2 target=$3 from=$4 fname=$5 text
   shift 5
   [[ ${1:-} == -- ]] && shift
-  local who=${from:-unknown} lt='&lt;' gt='&gt;' body
+  local who=${from:-unknown} amp='&amp;' lt='&lt;' gt='&gt;' body
   [[ -n $fname ]] && who="$who $fname"
-  who=$(printf '%s' "$who" | LC_ALL=C tr -d '\000-\037\177')
+  who=$(printf '%s' "$who" | LC_ALL=C tr -d '\000-\037\177' | LC_ALL=C sed "s/$(printf '\302')[$(printf '\200')-$(printf '\237')]//g")
   who=${who//\"/}
+  who=${who//&/"$amp"}
   who=${who//</"$lt"}
   who=${who//>/"$gt"}
-  body=$(printf '%s' "$*" | LC_ALL=C tr -d '\000-\010\013-\037\177')
+  body=$(printf '%s' "$*" | strip_ctl)
+  body=${body//&/"$amp"}
   body=${body//</"$lt"}
   body=${body//>/"$gt"}
   text="<work-msg queued from=\"$who\" id=\"$id\">$body</work-msg>"
