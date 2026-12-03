@@ -128,6 +128,14 @@ sleep 1
 check "spawn: duplicate name beyond 9 gets -11" eq "$(hc get "$w" --json | jq -r .name)" tsn-11
 check "spawn: env value with a quote and a newline reaches the agent unchanged" eq "$(cat "$tmp/x.out" 2>/dev/null)" "$(printf "it's a\ntwo line value")"
 check "spawn: a local session gets WORK_MSG, the absolute path of an executable work-msg" bash -c "[[ \$(cat '$tmp/x.out.wm') == '$(cd "$here/../bin" && pwd -P)/work-msg' && -x \$(cat '$tmp/x.out.wm') ]]"
+# A Codex shaped template (an env prefix before the agent) gets WORK_MSG too, because spawn puts its own env before the whole template command.
+template st-dump-env "env FOO=1 $tmp/env-dump.sh"
+rm -f "$tmp/y.out.wm"
+out=$("$spawn" --template st-dump-env --name tsy --role worker --project tsx --env "OUTFILE=$tmp/y.out" --env "X=1" "$tmp/prompt.md" 2>&1)
+w=$(sed -n 's/^target=\([^ ]*\) .*/\1/p' <<<"$out")
+[[ -n $w ]] && echo "$w" >>"$made"
+sleep 1
+check "spawn: a template with its own env prefix still gets WORK_MSG" bash -c "[[ \$(cat '$tmp/y.out.wm') == '$(cd "$here/../bin" && pwd -P)/work-msg' ]]"
 unset HC_TERMINAL_ID
 
 # Remote kickoff, with a stub hc that records what spawn-herdr.sh would run on another machine.

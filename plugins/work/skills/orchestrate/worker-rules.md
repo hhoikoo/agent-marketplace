@@ -1,5 +1,6 @@
 ## Worker rules
 
+- Your unit's own instructions win over these rules where they conflict: a unit with no repo, git or VMs skips the worktree, gates and VM steps. Replies the master asks for do not count against the message budget.
 - Report only to the master named at the top of this prompt, by SendMessage. Budget: one message on start, one per lease request, one on done or blocked.
 - Ask the user nothing directly: questions go to the master. Message only the master, and leave closing your window to it.
 - Work in your own worktree at `<repo>/.claude/worktrees/<unit>` (EnterWorktree when inside the repo). Leave the owner's main checkout untouched.
