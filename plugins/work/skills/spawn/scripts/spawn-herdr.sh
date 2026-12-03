@@ -188,14 +188,26 @@ addr=$(jq -r '.address' <<<"$out")
 # Background tab in the master's space, when the Herdr app is running; the terminal works without it.
 place_tab() {
   if [[ $replace -eq 0 ]] && command -v herdr-app >/dev/null 2>&1 && herdr-app status >/dev/null 2>&1; then
-    # terminal.keep brings the new tab to the front; note the tab the owner is on and go back to it, so a worker opens in the background.
-    local shown tab
+    # The owner may be looking at another space than the master's, and both a new tab and terminal.keep bring themselves to the front; note the space and tab on show and go back to them, so a worker opens in the background.
+    local shown shown_space tab="" space="" i
     shown=$(herdr-app status 2>/dev/null | jq -r '.tab // empty')
-    if herdr-app 'do' terminal.keep "{\"terminal\":\"$addr\",\"place\":\"tab\"}" >/dev/null 2>&1; then
+    shown_space=$(herdr-app status 2>/dev/null | jq -r '.space // empty')
+    # terminal.keep takes no space and puts the tab in the space on show. A terminal labelled herdr.space is adopted by the app into that space as a new tab, so the label is set to the spawning terminal's space (a terminal on another machine cannot take a local space id), then the tab is waited for. Without a space, or when the app has not adopted it in time, terminal.keep places it.
+    [[ -z $machine && -n ${HC_TERMINAL_ID:-} ]] && space=$(hc get "$HC_TERMINAL_ID" --json 2>/dev/null | jq -r '.labels["herdr.space"] // empty')
+    if [[ -n $space ]] && hc label "$addr" "herdr.space=$space" >/dev/null 2>&1; then
+      for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+        tab=$(herdr-app ls 2>/dev/null | jq -r --arg t "$addr" '[.spaces[].tabs[] | select(any(.terminals[]; .terminal == $t)) | .id][0] // empty')
+        [[ -n $tab ]] && break
+        sleep 0.2
+      done
+    fi
+    if [[ -n $tab ]] || herdr-app 'do' terminal.keep "{\"terminal\":\"$addr\",\"place\":\"tab\"}" >/dev/null 2>&1; then
       # The tab id is the terminal's herdr.tab label; without it the tab keeps its number.
-      tab=$(hc get "$addr" --json | jq -r '.labels["herdr.tab"] // empty')
+      [[ -n $tab ]] || tab=$(hc get "$addr" --json | jq -r '.labels["herdr.tab"] // empty')
       [[ -z $tab ]] || herdr-app 'do' tab.rename "$(jq -nc --arg n "${tabname:-${name:-$template}}" --arg t "$tab" '{id:$t,name:$n}')" >/dev/null 2>&1 || true
-      [[ -z $shown || $shown == "$tab" ]] || herdr-app 'do' tab.select "$(jq -nc --arg t "$shown" '{id:$t}')" >/dev/null 2>&1 || true
+      # Space first, because a tab id selects only within the space on show.
+      [[ -z $shown_space ]] || herdr-app 'do' space.select "$(jq -nc --arg s "$shown_space" '{id:$s}')" >/dev/null 2>&1 || true
+      [[ -z $shown ]] || herdr-app 'do' tab.select "$(jq -nc --arg t "$shown" '{id:$t}')" >/dev/null 2>&1 || true
     fi
   fi
 }
