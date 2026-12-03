@@ -4,7 +4,7 @@
 #   work-msg report [--file <path>] -- <message>          worker to its master
 #   work-msg send --to <target> -- <message>               one terminal
 #   work-msg broadcast --to <selector> -- <message>        every match except the caller
-#   work-msg workers [--project <p>] [--state <s>]         workers of a project, found by label
+#   work-msg workers [--project <p>] [--state <s>]         workers of a project, found by label; state is the live status once the worker reports one
 #   work-msg queue [ls [--project <p>] [--all-projects] [--all]]   list the messages not yet delivered, waiting and failed ones (--all adds the delivered ones): a header line, then one tab separated line per entry with columns id, state, from, target, age, message (state is waiting, delivered or failed (<reason>); the header is always printed, so output is self describing and a pipe or grep sees the same lines a terminal does)
 #   work-msg queue rm <id> | --finished                    cancel one, or clear delivered and failed ones
 # A target is a terminal name, an address (t7, machine/t7) or a label selector key=value[,key=value]. send takes a selector only when it matches one terminal; broadcast takes any selector. The message always goes after --, so text that starts with dashes arrives as text; several words after -- are joined with spaces. --force and -f before the -- are refused and nothing is ever sent with hc's --force. Nothing is ever sent to the calling terminal: send and report refuse it, broadcast skips it.
@@ -209,9 +209,14 @@ cmd_workers() {
   if [[ $have_project -eq 0 ]]; then load_self; project=$self_project; fi
   local q=(--label work.role=worker) addr
   [[ -n $project ]] && q+=(--label "work.project=$project")
-  [[ -n $state ]] && q+=(--label "work.state=$state")
+  # The state column is the work.state label, except that "running" (written once, when spawn finished) is replaced by the terminal's live status (idle, working, blocked, done) once the terminal reports one: nothing updates the label afterwards, so it would say running for a worker that finished long ago. --state filters on that column.
   for addr in $(hc ls --json "${q[@]}" | jq -r '.terminals[].address'); do
-    hc get "$addr" --json | jq -r '[.address, (.labels["work.name"] // ""), (.labels["work.unit"] // ""), (.labels["work.state"] // ""), ((.status | if type == "object" then .state else . end) // "none")] | @tsv'
+    hc get "$addr" --json | jq -r --arg want "$state" '
+      ((.status | if type == "object" then .state else . end) // "none") as $st |
+      (.labels["work.state"] // "") as $label |
+      (if $label == "running" and $st != "none" then $st else $label end) as $state |
+      select($want == "" or $state == $want) |
+      [.address, (.labels["work.name"] // ""), (.labels["work.unit"] // ""), $state, $st] | @tsv'
   done
 }
 

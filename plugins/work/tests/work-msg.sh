@@ -382,6 +382,16 @@ check "workers: name, unit and state columns" bash -c "[[ \$('$wm' workers --pro
 hc label "$b" work.state=stalled >/dev/null
 check "workers --state: filters on work.state" bash -c "[[ \$('$wm' workers --project twm --state stalled | cut -f1) == $b ]]"
 check "workers: defaults to the caller's project" bash -c "[[ \$(HC_TERMINAL_ID=$rw '$wm' workers | cut -f1) == $rw ]]"
+# The state column shows the live status in place of a stale "running" label (spawn writes it once and nothing updates it); the other labels stay as they are.
+wd=$(mk twm-wdone work.role=worker work.project=tws work.name=tws-d work.state=running -- "$fake" task)
+ws=$(mk twm-wstall work.role=worker work.project=tws work.name=tws-s work.state=stalled -- "$fake" task)
+wn=$(mk twm-wnone work.role=worker work.project=tws work.name=tws-n work.state=running -- sleep 600)
+until_true 10 bash -c "[[ \$(status $wd) == done && \$(status $ws) == done ]]"
+check "workers: a running label on a worker whose status is done shows done" bash -c "[[ \$('$wm' workers --project tws | grep '^$wd' | cut -f4,5) == \$(printf 'done\tdone') ]]"
+check "workers: a stalled label is kept next to the live status" bash -c "[[ \$('$wm' workers --project tws | grep '^$ws' | cut -f4,5) == \$(printf 'stalled\tdone') ]]"
+check "workers: a running label without a reported status stays running" bash -c "[[ \$('$wm' workers --project tws | grep '^$wn' | cut -f4,5) == \$(printf 'running\tnone') ]]"
+check "workers --state done: filters on the shown state" bash -c "[[ \$('$wm' workers --project tws --state done | cut -f1) == $wd ]]"
+check "workers --state running: no longer lists the worker that is done" bash -c "[[ \$('$wm' workers --project tws --state running | cut -f1) == $wn ]]"
 
 echo "$((total - fails)) of $total checks passed"
 [[ $fails -eq 0 ]]
