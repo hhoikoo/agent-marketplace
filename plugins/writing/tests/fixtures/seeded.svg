@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">
+  <text x="10" y="20">Request Manager Layer</text>
+  <text x="10" y="40">Build &amp; Deploy</text>
+  <text x="10" y="60">Cache — hot tier</text>
+  <text x="10" y="80">Handling failures</text>
+  <text x="10" y="100">수집·정제</text>
+  <text x="10" y="120">자동으로 회수합니다</text>
+  <text x="10" y="140">Writes to disk.</text>
+</svg>

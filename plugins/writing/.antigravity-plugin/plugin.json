@@ -1,0 +1,8 @@
+{
+  "name": "writing",
+  "description": "Writing rules and checks that keep the habits of generated text out of prose",
+  "author": {
+    "name": "Hyunhoi Koo"
+  },
+  "repository": "https://github.com/hhoikoo/agent-marketplace"
+}

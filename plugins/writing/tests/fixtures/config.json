@@ -1,0 +1,1 @@
+{"disable": ["EN-01"], "gate": ["X-01"], "checks": [{"code": "X-01", "level": "ERROR", "message": "project word", "pattern": "\\bwidget\\b", "ignore_case": true}]}

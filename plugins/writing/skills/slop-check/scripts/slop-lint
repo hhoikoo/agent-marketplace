@@ -1,0 +1,506 @@
+#!/usr/bin/env python3
+"""slop-lint: report the script-checkable signs of generated prose in Markdown, text and SVG files.
+
+Usage: slop-lint [-q] [--strict | --gate] [--config FILE] [--disable CODES] [--list] PATH...
+
+Directories are searched for *.md, *.markdown, *.txt and *.svg. Fenced code, inline code, HTML comments,
+front matter, link targets and text between <!-- slop-lint: off --> and <!-- slop-lint: on --> are skipped.
+
+Levels: ERROR is almost always a defect. WARN asks a reader to look and either fix the text or keep it on purpose.
+Exit codes: 0 clean, 1 hits (any ERROR; with --strict any WARN too; with --gate only gate codes), 2 usage error.
+
+--config takes a JSON file: {"disable": ["CODE"], "gate": ["CODE"], "checks": [{"code": "X-01", "level": "WARN",
+"message": "...", "pattern": "regex", "scope": "prose|para|heading|label", "ignore_case": false, "min_count": 1}]}.
+"""
+
+import argparse
+import json
+import os
+import re
+import statistics
+import sys
+
+GATE_DEFAULT = {"PROV-01", "PROV-02", "PROV-03", "PROV-04", "PUNC-01", "PUNC-02", "PUNC-03", "PUNC-04", "PUNC-05",
+                "SVG-01", "SVG-02", "SVG-03", "SVG-04"}
+
+HANGUL = re.compile(r"[가-힣]")
+
+# Pattern checks. scope: prose (every prose line, headings and table cells included), para (paragraphs only, not
+# lists, tables or headings), heading (heading text only), raw (list item source with its Markdown), label (SVG text). min_count: report only when a file has at least this
+# many hits for the code.
+PATTERNS = [
+    # Provenance: text pasted out of a chat window or a template.
+    ("PROV-01", "ERROR", "chat export residue", r"oaicite|oai_citation|contentReference|citeturn|turn0search|turn0image|utm_source=chatgpt\.com", "prose", False, 1),
+    ("PROV-02", "ERROR", "citation residue from another assistant", r"\[cite: |start_span|end_span|grok-card|grok_render_citation|ppl-ai-file-upload|\[attached_file:|\[web:[0-9]", "prose", False, 1),
+    ("PROV-03", "ERROR", "assistant voice", r"[Aa]s an AI language model|as of my last (knowledge )?update|may not have the latest|my training data|I hope this helps|[Ll]et me know if you have (any )?(other |further )?questions|좋은 질문이네요|도움이 되(셨|었)길 바랍니다", "prose", False, 1),
+    ("PROV-04", "ERROR", "unfilled placeholder", r"\[Your Name\]|\[Insert [^\]]*\]|20[0-9][0-9]-XX-XX|TODO: fill|LOREM IPSUM|[Ll]orem ipsum", "prose", False, 1),
+
+    # Punctuation.
+    ("PUNC-01", "ERROR", "em dash", r"—", "prose", False, 1),
+    ("PUNC-02", "ERROR", "en dash outside a number range", r"(?<![0-9])–|–(?![0-9])", "prose", False, 1),
+    ("PUNC-03", "ERROR", "ASCII -- as punctuation", r"(?<=[\w가-힣\)\"'.,]) --? (?=[\w가-힣(\"'])|(?<=[A-Za-z가-힣])--(?=[A-Za-z가-힣])", "prose", False, 1),
+    ("PUNC-04", "ERROR", "curly quotes", r"[“”‘’]", "prose", False, 1),
+    ("PUNC-05", "ERROR", "emoji or decorative symbol", r"[←-⇿✓✔✅❌•✨⭐⚠\U0001f300-\U0001faff]", "prose", False, 1),
+    ("PUNC-06", "WARN", "ellipsis character", r"…", "prose", False, 1),
+    ("PUNC-07", "WARN", "middle dot (keep to one or two per document)", r"·", "prose", False, 3),
+
+    # Format.
+    ("FMT-01", "ERROR", "**Label**: list item shape", r"^\s*(?:[-*+]|\d+\.)\s+\*\*[^*]+\*\*\s*:", "raw", False, 1),
+    ("FMT-02", "WARN", "Title Case heading", r"^(?:[A-Z][a-z]+ ){2,}[A-Z][a-z]+$", "heading", False, 1),
+
+    # Structure: patterns a script can find; whether the text needs them is a reader's call.
+    ("STR-01", "WARN", "announcement or meta sentence with no fact", r"\b(?:[Tt]he (?:key|main|real|important|core|big) (?:point|thing|takeaway|insight|idea|question|difference) (?:is|here)|[Ii]t(?:'s| is) (?:important|worth) (?:to note|noting)|[Ll]et(?:'s| us) (?:look at|take a look|dive|explore|break (?:it|this) down|unpack)|[Hh]ere(?:'s| is) (?:what|how|why|the thing)|[Ii]n this (?:section|article|post|document|guide), (?:we|I)|[Tt]his (?:section|article|post) (?:covers|explores|dives|walks)|[Tt]here are (?:two|three|four|five|several) (?:key |main |important )?(?:things|points|reasons|ways|aspects|factors|takeaways))\b|핵심은|요점은|중요한 것은|주목할 (?:점|만한 점)은|살펴보겠습니다|알아보겠습니다|다뤄 ?보겠습니다|짚어 ?보겠습니다|(?:두|세|네|다섯) 가지(?:로 (?:나눌|정리할|볼) 수|입니다|가 있습니다)", "prose", False, 1),
+    ("STR-02", "WARN", "counted framing (N layers, axes, stages)", r"\b(?:two|three|four|five|six|seven|[2-9])[- ](?:key |core |main |distinct )?(?:layers?|tiers?|axes|axis|pillars?|stages?|phases?|dimensions?|levels?|lenses|facets?|planes?)\b|(?:[2-9]|두|세|네|다섯|여섯)\s?(?:가지\s?)?(?:계층|축|단계|층위|기둥|차원|관점|레이어)", "prose", False, 1),
+    ("STR-03", "ERROR", "negative parallelism (not X but Y)", r"\b[Ii]t(?:'s| is) not (?:just |only |merely |simply )?[^.,;]{1,60}, (?:it(?:'s| is)|but) |\b[Nn]ot (?:just|only|merely|simply) [^.;]{1,80}\bbut (?:also )?|\b(?:isn't|is not|aren't|are not|wasn't) (?:just|merely|simply|only) (?:a |an |about )|\bmore than just\b|아니라|단순(?:히|한) [^.]{1,40}(?:이|가) 아닙니다|아닌가, |인가, |이지 [^.]{0,25}(?:아니|아님)", "prose", False, 1),
+    ("STR-04", "WARN", "X rather than Y antithesis", r"\b(?:is|are|was|were|feels|reads|becomes|remains) +[a-z]+ rather than +[a-z]+\b", "prose", False, 1),
+    ("STR-05", "WARN", "question heading or chatty heading", r"[?？]\s*$|(?:는가|인가|린가|은가|한가|운가|된가|을까|일까|할까|날까|나요|까요|뭐가|뭘까)\s*$|^(?:What|Why|How) (?!to\b)", "heading", False, 1),
+    ("STR-06", "WARN", "scope note that reads like the writer's instructions", r"\b(?:[Tt]his|[Tt]he) (?:document|article|section|post|answer|response|report|page) (?:does not|doesn't|will not|won't|did not|didn't) (?:cover|address|discuss|include|go into|attempt)|\b(?:is|are) (?:out of|beyond the) scope (?:of|for) this\b|\bas (?:you )?(?:requested|instructed)\b|\bper (?:your|the) (?:instructions|request|brief)\b|\bin this (?:turn|response|reply)\b|이번 (?:문서|글|답변|턴|응답)에서|다루지 않(?:습니다|는다|았습니다)|수행하지 않았습니다|요청(?:하신 대로|에 따라)", "prose", False, 1),
+    ("STR-07", "WARN", "tool, rule or abstraction doing a person's act", r"\b(?:[Tt]he |[Tt]his |[Oo]ur )?(?:benchmark|policy|rule|tool|document|report|study|analysis|paper|framework|metric|dashboard|algorithm|architecture|design|approach|strategy|market|industry|era|technology)s? (?:says|argues|believes|wants|knows|decides|thinks|insists|tells us|reminds us|asks|demands|invites|refuses|dreams|promises)\b|(?:정책|규칙|도구|문서|벤치마크|지표|시스템|기술|시대|구조|설계|전략|시장|아키텍처)(?:이|가|은|는) (?:말합니다|말한다|묻는다|묻습니다|요구합니다|요구한다|약속합니다|약속한다|부른다|부릅니다|원한다|원합니다|증명합니다|증명한다)", "prose", False, 1),
+    ("STR-08", "WARN", "abstraction where an actor belongs (X starts with, hinges on)", r"\b(?:[Tt]he|[Ee]very|[Aa]ny) (?:answer|solution|fix|story|journey|decision|work|success|change|response) (?:starts|begins|lies|hinges|rests) (?:with|at|in|on)\b|(?:조치|판단|대응|해결|변화|출발점|성공|답)(?:은|는|이|가) [^.]{0,30}(?:에서 시작(?:됩니다|된다|합니다)|에서 출발|로 귀결|에 달려 있)", "prose", False, 1),
+    ("STR-09", "WARN", "shape or motion metaphor in place of a number or term", r"\b(?:valleys?|troughs?|hockey[- ]stick|slips? into|quietly (?:creeps?|slides?|grows?)|moves? the needle|game[- ]changer|north star|secret sauce|double[- ]edged sword|paradigm shift|perfect storm|apples[- ]to[- ]apples)\b|봉우리|골짜기|정점을 찍|미끄러(?:져|지|집)|밀려(?:납니다|난다)|벌어다 주|구멍(?:을|이) 메|게임 ?체인저|판도를 (?:바꾸|뒤집)|지평을 (?:열|넓)|사과 대 사과|문을 열어야|길이 열리", "prose", False, 1),
+    ("STR-10", "WARN", "rhetorical question pivot", r"(?:^|(?<=[.!?] ))(?:[A-Z][a-z]+(?: [a-z]+){0,3}\?|(?:왜|어떻게|무엇이|뭐가|결과는)[^.?]{0,12}\?)(?= |$)", "para", False, 1),
+    ("STR-11", "ERROR", "wrap-up pivot", r"\b(?:[Ii]n conclusion|[Ii]n summary|[Tt]o sum up|[Tt]o summarize|[Aa]ll in all|[Uu]ltimately,|[Aa]t the end of the day)\b|결론적으로|요약하면|종합하면|정리하자면|정리하면", "prose", False, 1),
+    ("STR-12", "WARN", "rallying close", r"\b(?:[Nn]ow is the time|[Ii]t(?:'s| is) time to|[Tt]he future (?:is|belongs|remains)|[Tt]he possibilities are endless|[Oo]nly time will tell|[Dd]espite these challenges)\b|할 때입니다|할 때다\b|시점입니다|할 순간입니다|나아가야 (?:합니다|한다)|을 넘어 [^.]{1,20}로[.]?$", "prose", False, 1),
+
+    # English vocabulary. Dated: tell lists decay as models are tuned against them.
+    ("EN-01", "WARN", "hype adjective", r"\b(?:robust|seamless(?:ly)?|comprehensive|cutting-edge|state-of-the-art|next-generation|best-in-class|groundbreaking|unprecedented|game-changing|transformative|innovative|pivotal|crucial|bespoke|holistic|multifaceted|meticulous(?:ly)?|intricate)\b", "prose", False, 1),
+    ("EN-02", "WARN", "hype verb", r"\b(?:leverag(?:e|es|ed|ing)|utiliz(?:e|es|ed|ing)|harness(?:es|ed|ing)?|streamlin(?:e|es|ed|ing)|empower(?:s|ed|ing)?|unlock(?:s|ed|ing)?|unleash(?:es|ed|ing)?|delv(?:e|es|ed|ing)|showcas(?:e|es|ed|ing)|underscor(?:e|es|ed|ing)|foster(?:s|ed|ing)?|elevat(?:e|es|ed|ing)|amplif(?:y|ies|ied|ying)|bolster(?:s|ed|ing)?|supercharg(?:e|es|ed|ing)|revolutioniz(?:e|es|ed|ing))\b", "prose", False, 1),
+    ("EN-03", "WARN", "abstract filler noun", r"\b(?:tapestry|realm|landscape|ethos|zeitgeist|cornerstone|nexus|synergy|paradigm|plethora|myriad|testament|journey|ecosystem)\b", "prose", False, 1),
+    ("EN-04", "WARN", "significance puffery", r"is a testament to|serves as a reminder|underscores the importance|marks? a (?:pivotal|turning|significant) (?:moment|point)|setting the stage for|shaping the future of|stands as a|plays a (?:crucial|vital|key|pivotal) role", "prose", False, 1),
+    ("EN-05", "WARN", "-ing significance tail", r", (?:highlighting|underscoring|emphasizing|ensuring|reflecting|symbolizing|contributing to|fostering|showcasing|aligning with|paving the way) ", "prose", False, 1),
+    ("EN-06", "ERROR", "vague attribution", r"\b(?:[Ii]ndustry reports|[Oo]bservers have (?:cited|noted)|[Ee]xperts (?:argue|say|agree|believe)|[Ss]ome critics argue|[Ss]tudies (?:show|suggest|have shown)|[Rr]esearch (?:shows|suggests))\b", "prose", False, 1),
+    ("EN-07", "WARN", "stock connective", r"\b(?:Furthermore|Moreover|Additionally|In light of this|Moving forward|Without further ado|In today's (?:fast-paced|ever-changing|rapidly evolving))\b", "prose", False, 1),
+    ("EN-08", "WARN", "copula avoidance", r"\b(?:serves as|stands as|functions as|represents a|boasts an?)\b", "prose", False, 1),
+
+    # Korean.
+    ("KO-01", "ERROR", "comma after a -고 connective ending", r"(?:하고|되고|있고|없고|지고|리고|추고|이고|기고|우고|주고|보고|가고|오고|서고|두고|놓고|나고|타고|사고|자고|피고|열고|걸고|받고|맡고|남고|묶고|쓰고|끄고|넣고|찍고|섞고|짓고|굽고|들고), ", "prose", False, 1),
+    ("KO-02", "ERROR", "comma after a connective ending", r"(?:며|지만|면서|는데|아서|어서|해서|워서|라서|고서|다가|거나|든지|더니|으나), ", "prose", False, 1),
+    ("KO-03", "WARN", "can-do ending repeated (할 수 있습니다)", r"[가-힣] 수 있(?:습니다|다)(?=[.,\s]|$)", "prose", False, 3),
+    ("KO-04", "WARN", "significance inflation", r"매우 중요|시사하는 바가|주목할 만|간과할 수 없|의미가 크|큰 의미를 가", "prose", False, 1),
+    ("KO-05", "WARN", "hype or cliche word", r"혁신적|획기적|선도적|차별화된|탁월한|원활한|압도적|막강한|폭발적|파격적|기하급수적|끝없이", "prose", False, 1),
+    ("KO-06", "WARN", "paragraph glue connective", r"이를 통해|이를 바탕으로|이와 같이|이러한 가운데|이에 따라", "prose", False, 1),
+    ("KO-07", "WARN", "translationese (번역투)", r"에 대해(?:서)? |에 있어(?:서)?|에 의해|되어진|되어졌|여진다|가지고 있|이루어졌|함으로써|에도 불구하고|의 경우에는|으로부터의|에서의 ", "prose", False, 1),
+    ("KO-08", "WARN", "-적 abstraction chain", r"적 [가-힣]+(?:을|를|이|가|은|는|과|와|에)\b", "prose", False, 3),
+    ("KO-09", "WARN", "stacked hedge", r"것으로 보입니다|것으로 보인다|것으로 판단|라고 여겨|인 듯합니다|인 듯하다|있을 수 있|보여질 수 있", "prose", False, 1),
+
+    # SVG text labels.
+    ("SVG-01", "ERROR", "dash in a label", r"[—–]|(?<= )--?(?= )", "label", False, 1),
+    ("SVG-02", "ERROR", "ampersand between words in a label", r"(?<![A-Z])&(?![A-Z])", "label", False, 1),
+    ("SVG-03", "ERROR", "emoji or decorative glyph in a label", r"[←-⇿✓✔✅❌•✨⚠\U0001f300-\U0001faff]", "label", False, 1),
+    ("SVG-04", "ERROR", "middle dot in a label", r"·", "label", False, 1),
+    ("SVG-05", "WARN", "trailing period on a label", r"[a-z가-힣]\.$", "label", False, 1),
+    ("SVG-06", "WARN", "Title Case label", r"^(?:[A-Z][a-z]+ )+[A-Z][a-z]+$", "label", False, 1),
+    ("SVG-07", "WARN", "label starts with a gerund", r"^[A-Z][a-z]+ing\b", "label", False, 1),
+    ("SVG-08", "WARN", "vague head noun in a label", r"\b(?:Layer|Engine|Platform|Solution|Ecosystem|Framework|Manager|Handler|Processor|Module|Abstraction|Orchestration)\b", "label", False, 1),
+    ("SVG-09", "WARN", "sentence ending in a Korean label", r"(?:합니다|됩니다|입니다|있습니다)$", "label", False, 1),
+]
+
+# Counted checks computed over a whole file, listed for --list.
+COMPUTED = [
+    ("FMT-03", "ERROR", "hard-wrapped paragraph (one paragraph, one line)"),
+    ("STR-13", "WARN", "rule of three used again and again"),
+    ("STR-14", "WARN", "same sentence ending four or more times in a row"),
+    ("STR-15", "WARN", "sentences of near-uniform length"),
+    ("STR-16", "WARN", "same sentence opener or connective repeated"),
+    ("STR-17", "WARN", "bold on more than two spans in one block"),
+]
+
+CONNECTIVES = re.compile(r"^(?:Additionally|Moreover|Furthermore|However|Also|In addition|As a result|Therefore|Thus|Finally|Importantly|Notably|Meanwhile|또한|따라서|그러므로|게다가|나아가|아울러|더불어|한편|특히|즉|결국|그래서|이처럼)\b")
+_ITEM = r"(?!(?:because|when|if|which|that|so|while|since|but|and|or|then|where)\b)[\w'-]+(?: [\w'-]+){0,3}"
+EN_TRIAD = re.compile(r"(?:^|[\s(:])(" + _ITEM + r"(?:, " + _ITEM + r")+),? (?:and|or) " + _ITEM + r"\b")
+KO_TRIAD = re.compile(r"[\w가-힣]+, [\w가-힣]+(?:, |(?:와|과|및|그리고|이나|나) )[\w가-힣]+")
+SENT_SPLIT = re.compile(r"(?<=[.!?。])[\"')\]]*\s+(?=\S)")
+
+
+class Hit:
+    __slots__ = ("code", "path", "line", "text")
+
+    def __init__(self, code, path, line, text):
+        self.code, self.path, self.line, self.text = code, path, line, text
+
+
+def strip_inline(s):
+    s = re.sub(r"`[^`]*`", " x ", s)
+    s = re.sub(r"!\[([^\]]*)\]\([^)]*\)", r"\1", s)
+    s = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", s)
+    s = re.sub(r"<https?://[^>]*>|https?://\S+", " ", s)
+    s = re.sub(r"<[^>]+>", " ", s)
+    return s
+
+
+def md_blocks(lines):
+    """Yield (kind, [(lineno, raw, text)]) blocks. kind: heading, para, item, table, other."""
+    i, n = 0, len(lines)
+    off = False
+    in_comment = False
+    block, kind = [], None
+
+    def flush():
+        nonlocal block, kind
+        if block:
+            out = (kind, block)
+            block, kind = [], None
+            return out
+        return None
+
+    if n and lines[0].strip() == "---":
+        j = 1
+        while j < n and lines[j].strip() not in ("---", "..."):
+            j += 1
+        i = j + 1 if j < n else 0
+    fence = None
+    while i < n:
+        raw = lines[i].rstrip("\n")
+        lineno = i + 1
+        i += 1
+        s = raw.strip()
+        if fence:
+            if s.startswith(fence):
+                fence = None
+            continue
+        m = re.match(r"^\s*(```+|~~~+)", raw)
+        if m:
+            b = flush()
+            if b:
+                yield b
+            fence = m.group(1)
+            continue
+        if re.search(r"<!--\s*slop-lint:\s*off\s*-->", raw):
+            off = True
+            b = flush()
+            if b:
+                yield b
+            continue
+        if re.search(r"<!--\s*slop-lint:\s*on\s*-->", raw):
+            off = False
+            continue
+        if off:
+            continue
+        if in_comment:
+            if "-->" in raw:
+                in_comment = False
+                raw = raw.split("-->", 1)[1]
+                s = raw.strip()
+            else:
+                continue
+        raw = re.sub(r"<!--.*?-->", " ", raw)
+        if "<!--" in raw:
+            raw = raw.split("<!--", 1)[0]
+            in_comment = True
+            s = raw.strip()
+        if not s:
+            b = flush()
+            if b:
+                yield b
+            continue
+        text = strip_inline(raw)
+        if re.match(r"^#{1,6}\s", s):
+            b = flush()
+            if b:
+                yield b
+            yield ("heading", [(lineno, raw, re.sub(r"^#{1,6}\s+|\s+#+\s*$", "", text.strip()))])
+            continue
+        if s.startswith("|"):
+            if kind != "table":
+                b = flush()
+                if b:
+                    yield b
+                kind = "table"
+            block.append((lineno, raw, text))
+            continue
+        if re.match(r"^\s*(?:[-*+]|\d+[.)])\s", raw):
+            b = flush()
+            if b:
+                yield b
+            kind = "item"
+            block.append((lineno, raw, re.sub(r"^\s*(?:[-*+]|\d+[.)])\s+", "", text)))
+            continue
+        if re.match(r"^\s*(?:<[^>]+>\s*)+$", raw) or re.match(r"^\s*([-*_])\s*(?:\1\s*){2,}$", raw):
+            b = flush()
+            if b:
+                yield b
+            continue
+        if kind in ("item", "para"):
+            block.append((lineno, raw, text))
+            continue
+        b = flush()
+        if b:
+            yield b
+        kind = "para"
+        block.append((lineno, raw, text.lstrip("> ").strip()))
+    b = flush()
+    if b:
+        yield b
+
+
+def svg_labels(content):
+    out = []
+    for m in re.finditer(r"<text\b[^>]*>(.*?)</text>", content, re.S):
+        inner = re.sub(r"<[^>]+>", " ", m.group(1))
+        inner = (inner.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
+                 .replace("&quot;", '"').replace("&#39;", "'"))
+        inner = re.sub(r"\s+", " ", inner).strip()
+        if inner:
+            out.append((content.count("\n", 0, m.start()) + 1, inner))
+    return out
+
+
+def sentences(block):
+    """Split a block's joined text into (lineno, sentence) pairs."""
+    out = []
+    for lineno, _raw, text in block:
+        for part in SENT_SPLIT.split(text.strip()):
+            part = part.strip()
+            if part:
+                out.append((lineno, part))
+    return out
+
+
+def words(s):
+    return len(re.findall(r"[\w가-힣][\w가-힣'-]*", s))
+
+
+def ending(s):
+    s = re.sub(r"[\s.!?\"')\]]+$", "", s)
+    if not HANGUL.search(s[-3:] if s else ""):
+        return None
+    return s[-3:]
+
+
+def is_triad(s):
+    for m in EN_TRIAD.finditer(s):
+        if m.group(1).count(", ") + 2 == 3:
+            return True
+    return bool(HANGUL.search(s) and KO_TRIAD.search(s) and s.count(", ") <= 2)
+
+
+def wrapped(block):
+    """A paragraph or list item that continues on a following line, unless the break is explicit or the
+    continuation line is only a code span."""
+    for (_, prev, _t), (_, raw, _t2) in zip(block, block[1:]):
+        if prev.endswith("  ") or prev.endswith("\\") or re.match(r"^\s*`[^`]+`\s*$", raw):
+            continue
+        return True
+    return False
+
+
+def lint_md(path, content, checks, hits):
+    lines = content.split("\n")
+    prose_sents = []  # (lineno, sentence) from paragraphs only
+    all_sents = []
+    triads = []
+    for kind, block in md_blocks(lines):
+        for lineno, raw, text in block:
+            for code, rx, scope, min_count in checks:
+                if scope == "raw" and kind == "item" and rx.search(raw):
+                    hits.append(Hit(code, path, lineno, raw.strip()))
+                elif scope == "prose" and rx.search(text):
+                    # Counted checks report every match, so three on one line count as three.
+                    for _ in range(len(rx.findall(text)) if min_count > 1 else 1):
+                        hits.append(Hit(code, path, lineno, raw.strip()))
+                elif scope == "para" and kind == "para" and rx.search(text):
+                    hits.append(Hit(code, path, lineno, raw.strip()))
+                elif scope == "heading" and kind == "heading" and rx.search(text):
+                    hits.append(Hit(code, path, lineno, raw.strip()))
+        if kind in ("para", "item") and wrapped(block):
+            hits.append(Hit("FMT-03", path, block[0][0], block[0][1].strip()))
+        if kind in ("para", "item"):
+            bold = sum(len(re.findall(r"\*\*[^*]+\*\*", r)) for _, r, _ in block)
+            if bold > 2:
+                hits.append(Hit("STR-17", path, block[0][0], "%d bold spans" % bold))
+        if kind == "para":
+            ss = sentences(block)
+            prose_sents.extend(ss)
+            all_sents.extend(ss)
+            run_check(ss, path, hits)
+            if len(ss) >= 4:
+                lens = [words(s) for _, s in ss]
+                mean = statistics.mean(lens)
+                if mean >= 6 and statistics.pstdev(lens) / mean < 0.12:
+                    hits.append(Hit("STR-15", path, ss[0][0], "paragraph of %d sentences, lengths %s" % (len(ss), lens)))
+        elif kind == "item":
+            all_sents.extend(sentences(block))
+        for lineno, s in (sentences(block) if kind in ("para", "item") else []):
+            if is_triad(s):
+                triads.append((lineno, s))
+    file_level(path, prose_sents, all_sents, triads, hits)
+
+
+def run_check(ss, path, hits):
+    """STR-14: four or more sentences in a row with the same Korean ending."""
+    run, last, start = 0, None, None
+    for lineno, s in ss + [(None, "")]:
+        e = ending(s) if lineno else None
+        if e and e == last:
+            run += 1
+        else:
+            if run >= 4:
+                hits.append(Hit("STR-14", path, start, "%d sentences in a row end with %s" % (run, last)))
+            run, last, start = (1, e, lineno) if e else (0, None, None)
+
+
+def file_level(path, prose_sents, all_sents, triads, hits):
+    if len(triads) >= 4 and len(triads) / max(len(all_sents), 1) >= 0.12:
+        for lineno, s in triads:
+            hits.append(Hit("STR-13", path, lineno, s[:120]))
+    if len(prose_sents) >= 10:
+        lens = [words(s) for _, s in prose_sents]
+        mean = statistics.mean(lens)
+        cv = statistics.pstdev(lens) / mean if mean else 0
+        if mean >= 6 and cv < 0.25:
+            hits.append(Hit("STR-15", path, prose_sents[0][0], "%d sentences, mean %.1f words, spread %.2f" % (len(lens), mean, cv)))
+    openers = {}
+    for lineno, s in all_sents:
+        m = CONNECTIVES.match(s)
+        key = m.group(0) if m else None
+        if key:
+            openers.setdefault(key, []).append(lineno)
+    for key, lns in openers.items():
+        if len(lns) > 2:
+            hits.append(Hit("STR-16", path, lns[0], "%s opens %d sentences (lines %s)" % (key, len(lns), ", ".join(map(str, lns)))))
+    prev, run, start = None, 0, None
+    for lineno, s in prose_sents + [(None, "")]:
+        first = s.split(" ", 1)[0].lower() if s else None
+        if first and first == prev and re.match(r"^[a-z]+$", first) and first != "x":
+            run += 1
+        else:
+            if run >= 3:
+                hits.append(Hit("STR-16", path, start, "%d sentences in a row open with '%s'" % (run, prev)))
+            prev, run, start = first, 1, lineno
+
+
+def lint_svg(path, content, checks, hits):
+    for lineno, label in svg_labels(content):
+        for code, rx, scope, _ in checks:
+            if scope in ("label", "prose") and rx.search(label):
+                if scope == "prose" and not code.startswith(("PROV", "PUNC")):
+                    continue
+                if scope == "prose" and code in ("PUNC-01", "PUNC-02", "PUNC-03", "PUNC-05", "PUNC-07"):
+                    continue
+                hits.append(Hit(code, path, lineno, label))
+
+
+def collect(paths):
+    out, seen = [], set()
+
+    def add(f):
+        real = os.path.realpath(f)
+        if real not in seen:
+            seen.add(real)
+            out.append(f)
+
+    for p in paths:
+        if os.path.isfile(p):
+            add(p)
+        elif os.path.isdir(p):
+            for root, dirs, files in os.walk(p):
+                dirs[:] = sorted(d for d in dirs if d not in (".git", "node_modules", ".venv", "__pycache__"))
+                for f in sorted(files):
+                    if f.endswith((".md", ".markdown", ".txt", ".svg")):
+                        add(os.path.join(root, f))
+        else:
+            print("slop-lint: no such path: %s" % p, file=sys.stderr)
+            sys.exit(2)
+    return out
+
+
+def main():
+    ap = argparse.ArgumentParser(prog="slop-lint", add_help=True,
+                                 description="Report script-checkable signs of generated prose.")
+    ap.add_argument("paths", nargs="*")
+    ap.add_argument("-q", "--quiet", action="store_true", help="counts per code only")
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--strict", action="store_true", help="exit 1 on any WARN as well as ERROR")
+    mode.add_argument("--gate", action="store_true", help="exit 1 only on gate codes (provenance, dashes, quotes, symbols, label punctuation)")
+    ap.add_argument("--config", help="JSON file with extra checks, disabled codes and gate codes")
+    ap.add_argument("--disable", default="", help="comma-separated codes to skip")
+    ap.add_argument("--list", action="store_true", help="print every code and exit")
+    a = ap.parse_args()
+
+    specs = list(PATTERNS)
+    gate = set(GATE_DEFAULT)
+    disabled = {c.strip() for c in a.disable.split(",") if c.strip()}
+    if a.config:
+        try:
+            with open(a.config, encoding="utf-8") as fh:
+                cfg = json.load(fh)
+        except (OSError, ValueError) as e:
+            print("slop-lint: cannot read config %s: %s" % (a.config, e), file=sys.stderr)
+            return 2
+        disabled |= set(cfg.get("disable", []))
+        gate |= set(cfg.get("gate", []))
+        for c in cfg.get("checks", []):
+            specs.append((c["code"], c.get("level", "WARN"), c.get("message", c["code"]), c["pattern"],
+                          c.get("scope", "prose"), bool(c.get("ignore_case")), int(c.get("min_count", 1))))
+    levels = {s[0]: s[1] for s in specs}
+    messages = {s[0]: s[2] for s in specs}
+    min_counts = {s[0]: s[6] for s in specs}
+    for code, level, msg in COMPUTED:
+        levels[code], messages[code], min_counts[code] = level, msg, 1
+
+    if a.list:
+        for code in levels:
+            print("%-8s %-5s %s%s" % (code, levels[code], messages[code], "  [gate]" if code in gate else ""))
+        return 0
+    if not a.paths:
+        ap.print_usage(sys.stderr)
+        return 2
+
+    checks = []
+    for code, _lvl, _msg, pat, scope, icase, _mc in specs:
+        if code in disabled:
+            continue
+        try:
+            checks.append((code, re.compile(pat, re.I if icase else 0), scope, _mc))
+        except re.error as e:
+            print("slop-lint: bad pattern for %s: %s" % (code, e), file=sys.stderr)
+            return 2
+
+    files = collect(a.paths)
+    hits = []
+    for f in files:
+        try:
+            with open(f, encoding="utf-8") as fh:
+                content = fh.read()
+        except (OSError, UnicodeDecodeError) as e:
+            print("slop-lint: cannot read %s: %s" % (f, e), file=sys.stderr)
+            continue
+        file_hits = []
+        if f.endswith(".svg"):
+            lint_svg(f, content, checks, file_hits)
+        else:
+            lint_md(f, content, checks, file_hits)
+        counts = {}
+        for h in file_hits:
+            counts[h.code] = counts.get(h.code, 0) + 1
+        hits.extend(h for h in file_hits if h.code not in disabled and counts[h.code] >= min_counts.get(h.code, 1))
+
+    by_code = {}
+    for h in hits:
+        by_code.setdefault(h.code, []).append(h)
+    errors = warns = gated = 0
+    for code in levels:
+        hs = by_code.get(code)
+        if not hs:
+            continue
+        lvl = levels[code]
+        print("%-5s %-8s %-52s %d hit(s)%s" % (lvl, code, messages[code], len(hs), "  [gate]" if code in gate else ""))
+        if not a.quiet:
+            for h in hs:
+                print("    %s:%d: %s" % (h.path, h.line, h.text[:160]))
+        if lvl == "ERROR":
+            errors += len(hs)
+        else:
+            warns += len(hs)
+        if code in gate:
+            gated += len(hs)
+    print("slop-lint: %d error(s), %d warning(s), %d gate hit(s) in %d file(s)" % (errors, warns, gated, len(files)))
+    if a.gate:
+        return 1 if gated else 0
+    if a.strict:
+        return 1 if errors or warns else 0
+    return 1 if errors else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
