@@ -68,8 +68,8 @@ English pronouns carried over (`그는`, `그것은` in every sentence) are a te
 
 Use the word the readers' own field uses, in either direction.
 
-- Plain speech where the field has a term: `GPU가 논다` for `GPU가 유휴 상태다`; `대역이 얇다` for `대역이 부족하다`.
-- Rare native words where the field uses the standard term: `다시 계산하기` for `재계산`; `여럿이 하나로 몰림` for `incast`.
+- Plain speech where the field has a term: `서버가 숨이 차다` for `CPU 사용률이 95%다`; `디스크가 막혔다` for `디스크 I/O 대기가 길다`.
+- Rare native words where the field uses the standard term: `되돌리기` where the team says `롤백`; `나눠 담기` where it says `샤딩`.
 - Keep English terms in English when the field does (`Scheduler`, `Inference`, `Control plane`), and hold one spelling per term for the whole document. Standard Korean IT words stay Korean (서버, 클러스터, 컨테이너, 배포). Acronyms stay as they are.
 - Transliterated concept phrases read as raw translation: `멘탈 모델` to `머릿속 그림`, `유즈 케이스` to `사용 사례`.
 - Gloss an English term in parentheses once, at first use, not every time.
@@ -80,13 +80,12 @@ Literal English idioms and motion verbs for things that do not move. Write the r
 
 | Instead of | Write |
 |---|---|
-| 사과 대 사과 비교 | 같은 조건에서 비교 |
-| X가 벌어다 주는 것 | X의 실제 효과 |
-| 성공은 ~에 거는 베팅이다 | 성공은 ~에 달려 있다 |
-| 비용이 예산 밖으로 미끄러진다 | 비용이 예산을 넘는다 |
-| 새로운 가능성의 문이 열린다 | 무엇을 할 수 있게 되는지 쓴다 |
-| 격차가 메워진다 | 차이가 N에서 M으로 준다 |
-| 봉우리, 골짜기 (for a chart) | 시각과 수치 |
+| 낮게 달린 과일부터 딴다 | 쉽게 고칠 수 있는 항목부터 고친다 |
+| 모두가 같은 페이지에 있다 | 모두 같은 내용을 알고 있다 |
+| 이 안건을 테이블 위에 올린다 | 이 안건을 논의한다 |
+| 바늘을 움직인다 | 지표가 N에서 M으로 바뀐다 |
+| 지연 시간이 폭발한다 | 지연 시간이 N ms에서 M ms로 늘어난다 |
+| 트래픽이 절벽에서 떨어진다 (for a chart) | 몇 시에 얼마에서 얼마로 줄었는지 |
 
 ## Signature endings and pivots
 

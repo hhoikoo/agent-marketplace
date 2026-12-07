@@ -1,11 +1,11 @@
 ---
 name: prose-rules
-description: House writing rules for prose, lists and labels in English and Korean, built to keep out the habits of generated text. Use when writing or reviewing documents, articles, slides, READMEs or messages, or when briefing another model that will write them; the file can be handed to a writer whole.
+description: House writing rules for prose, lists and labels in English and Korean, built to keep out the habits of generated text. Use when writing or reviewing documents, articles, slides, READMEs or messages, or when briefing another model that will write them. SKILL.md stands alone for a writer; the English, Korean and label files are optional depth for reviewers.
 ---
 
 # Prose rules
 
-These rules are for anyone writing text that people will read, whether a person, an agent or a writer model that was given content to express. The file stands alone: a writer can be handed this file and nothing else. Reviewers also read the long tails next to it: `english.md`, `korean.md` and `labels.md`. The `slop-check` skill runs the linter and a fresh-eyes review against these rules.
+These rules are for anyone writing text that people will read, whether a person, an agent or a writer model that was given content to express. The file stands alone: a writer can be handed this file and nothing else. Reviewers who want more depth can read `english.md`, `korean.md` and `labels.md` next to it. The `slop-check` skill runs the linter and a fresh-eyes review against these rules.
 
 Generated text reads as generated mostly because of its structure, not its words. A writer who does not know what the text is for fills the gap with form: announcements, lists of three, framing devices and contrasts. Each pattern below is a symptom of that gap, so start with the content and treat the patterns as a check afterwards.
 

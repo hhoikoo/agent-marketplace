@@ -10,10 +10,11 @@ Levels: ERROR is almost always a defect. WARN asks a reader to look and either f
 Exit codes: 0 clean, 1 hits (any ERROR; with --strict any WARN too; with --gate only gate codes), 2 usage error.
 
 --config takes a JSON file: {"disable": ["CODE"], "gate": ["CODE"], "checks": [{"code": "X-01", "level": "WARN",
-"message": "...", "pattern": "regex", "scope": "prose|para|heading|label", "ignore_case": false, "min_count": 1}]}.
+"message": "...", "pattern": "regex", "scope": "prose|para|heading|raw|label", "ignore_case": false, "min_count": 1}]}.
 """
 
 import argparse
+import html
 import json
 import os
 import re
@@ -50,16 +51,16 @@ PATTERNS = [
 
     # Structure: patterns a script can find; whether the text needs them is a reader's call.
     ("STR-01", "WARN", "announcement or meta sentence with no fact", r"\b(?:[Tt]he (?:key|main|real|important|core|big) (?:point|thing|takeaway|insight|idea|question|difference) (?:is|here)|[Ii]t(?:'s| is) (?:important|worth) (?:to note|noting)|[Ll]et(?:'s| us) (?:look at|take a look|dive|explore|break (?:it|this) down|unpack)|[Hh]ere(?:'s| is) (?:what|how|why|the thing)|[Ii]n this (?:section|article|post|document|guide), (?:we|I)|[Tt]his (?:section|article|post) (?:covers|explores|dives|walks)|[Tt]here are (?:two|three|four|five|several) (?:key |main |important )?(?:things|points|reasons|ways|aspects|factors|takeaways))\b|핵심은|요점은|중요한 것은|주목할 (?:점|만한 점)은|살펴보겠습니다|알아보겠습니다|다뤄 ?보겠습니다|짚어 ?보겠습니다|(?:두|세|네|다섯) 가지(?:로 (?:나눌|정리할|볼) 수|입니다|가 있습니다)", "prose", False, 1),
-    ("STR-02", "WARN", "counted framing (N layers, axes, stages)", r"\b(?:two|three|four|five|six|seven|[2-9])[- ](?:key |core |main |distinct )?(?:layers?|tiers?|axes|axis|pillars?|stages?|phases?|dimensions?|levels?|lenses|facets?|planes?)\b|(?:[2-9]|두|세|네|다섯|여섯)\s?(?:가지\s?)?(?:계층|축|단계|층위|기둥|차원|관점|레이어)", "prose", False, 1),
-    ("STR-03", "ERROR", "negative parallelism (not X but Y)", r"\b[Ii]t(?:'s| is) not (?:just |only |merely |simply )?[^.,;]{1,60}, (?:it(?:'s| is)|but) |\b[Nn]ot (?:just|only|merely|simply) [^.;]{1,80}\bbut (?:also )?|\b(?:isn't|is not|aren't|are not|wasn't) (?:just|merely|simply|only) (?:a |an |about )|\bmore than just\b|아니라|단순(?:히|한) [^.]{1,40}(?:이|가) 아닙니다|아닌가, |인가, |이지 [^.]{0,25}(?:아니|아님)", "prose", False, 1),
-    ("STR-04", "WARN", "X rather than Y antithesis", r"\b(?:is|are|was|were|feels|reads|becomes|remains) +[a-z]+ rather than +[a-z]+\b", "prose", False, 1),
+    ("STR-02", "WARN", "counted framing (N layers, axes, stages)", r"\b(?:two|three|four|five|six|seven|eight|nine|ten|[2-9]|[1-9]\d+)[- ](?:key |core |main |distinct )?(?:layers?|tiers?|axes|axis|pillars?|stages?|phases?|dimensions?|levels?|lenses|facets?|planes?)\b|(?:[2-9]|[1-9]\d+|두|세|네|다섯|여섯|일곱|여덟)\s?(?:가지\s?|개의?\s?)?(?:계층|축|단계|층위|기둥|차원|관점|레이어)", "prose", False, 1),
+    ("STR-03", "ERROR", "intensified contrast (not just X, it's Y)", r"\b[Ii]t(?:'s| is) not (?:just|only|merely|simply) [^.,;]{1,60}, (?:it(?:'s| is)|but) |\b[Nn]ot (?:just|only|merely|simply) [^.;]{1,80}\bbut (?:also )?|\b(?:isn't|is not|aren't|are not|wasn't) (?:just|merely|simply) (?:a |an |about )|\bmore than just\b|단순(?:히|한) [^.]{1,40}(?:이|가) 아니(?:라|ㅂ니다|다|고)|단순(?:히|한) [^.]{1,40}(?:이|가) 아닙니다", "prose", False, 1),
+    ("STR-04", "WARN", "contrast (not X but Y, X rather than Y): keep only if the reader believed X", r"\b[Ii]t(?:'s| is) not (?!just |only |merely |simply )[^.,;]{1,60}, it(?:'s| is) |\b(?:is|are|was|were|feels|reads|becomes|remains) +[a-z]+ rather than +[a-z]+\b|아니라|아닌가, |인가, |이지 [^.]{0,25}(?:아니|아님)", "prose", False, 1),
     ("STR-05", "WARN", "question heading or chatty heading", r"[?\uff1f]\s*$|(?:는가|인가|린가|은가|한가|운가|된가|을까|일까|할까|날까|나요|까요|뭐가|뭘까)\s*$|^(?:What|Why|How) (?!to\b)", "heading", False, 1),
     ("STR-06", "WARN", "scope note that reads like the writer's instructions", r"\b(?:[Tt]his|[Tt]he) (?:document|article|section|post|answer|response|report|page) (?:does not|doesn't|will not|won't|did not|didn't) (?:cover|address|discuss|include|go into|attempt)|\b(?:is|are) (?:out of|beyond the) scope (?:of|for) this\b|\bas (?:you )?(?:requested|instructed)\b|\bper (?:your|the) (?:instructions|request|brief)\b|\bin this (?:turn|response|reply)\b|이번 (?:문서|글|답변|턴|응답)에서|다루지 않(?:습니다|는다|았습니다)|수행하지 않았습니다|요청(?:하신 대로|에 따라)", "prose", False, 1),
     ("STR-07", "WARN", "tool, rule or abstraction doing a person's act", r"\b(?:[Tt]he |[Tt]his |[Oo]ur )?(?:benchmark|policy|rule|tool|document|report|study|analysis|paper|framework|metric|dashboard|algorithm|architecture|design|approach|strategy|market|industry|era|technology)s? (?:says|argues|believes|wants|knows|decides|thinks|insists|tells us|reminds us|asks|demands|invites|refuses|dreams|promises)\b|(?:정책|규칙|도구|문서|벤치마크|지표|시스템|기술|시대|구조|설계|전략|시장|아키텍처)(?:이|가|은|는) (?:말합니다|말한다|묻는다|묻습니다|요구합니다|요구한다|약속합니다|약속한다|부른다|부릅니다|원한다|원합니다|증명합니다|증명한다)", "prose", False, 1),
     ("STR-08", "WARN", "abstraction where an actor belongs (X starts with, hinges on)", r"\b(?:[Tt]he|[Ee]very|[Aa]ny) (?:answer|solution|fix|story|journey|decision|work|success|change|response) (?:starts|begins|lies|hinges|rests) (?:with|at|in|on)\b|(?:조치|판단|대응|해결|변화|출발점|성공|답)(?:은|는|이|가) [^.]{0,30}(?:에서 시작(?:됩니다|된다|합니다)|에서 출발|로 귀결|에 달려 있)", "prose", False, 1),
-    ("STR-09", "WARN", "shape or motion metaphor in place of a number or term", r"\b(?:valleys?|troughs?|hockey[- ]stick|slips? into|quietly (?:creeps?|slides?|grows?)|moves? the needle|game[- ]changer|north star|secret sauce|double[- ]edged sword|paradigm shift|perfect storm|apples[- ]to[- ]apples)\b|봉우리|골짜기|정점을 찍|미끄러(?:져|지|집)|밀려(?:납니다|난다)|벌어다 주|구멍(?:을|이) 메|게임 ?체인저|판도를 (?:바꾸|뒤집)|지평을 (?:열|넓)|사과 대 사과|문을 열어야|길이 열리", "prose", False, 1),
+    ("STR-09", "WARN", "shape or motion metaphor in place of a number or term", r"\b(?:valleys?|troughs?|hockey[- ]stick|slips? into|quietly (?:creeps?|slides?|grows?)|moves? the needle|game[- ]changer|north star|secret sauce|double[- ]edged sword|paradigm shift|perfect storm|apples[- ]to[- ]apples)\b|봉우리|골짜기|정점을 찍|미끄러(?:져|지|집)|밀려(?:납니다|난다)|벌어다 주|구멍(?:을|이) 메|게임 ?체인저|판도를 (?:바꾸|뒤집)|지평을 (?:열|넓)|사과 대 사과|문을 열어야|길이 열리|낮게 달린 과일|같은 페이지에 있|테이블 위에 올리|바늘을 움직이|절벽에서 떨어지", "prose", False, 1),
     ("STR-10", "WARN", "rhetorical question pivot", r"(?:^|(?<=[.!?] ))(?:[A-Z][a-z]+(?: [a-z]+){0,3}\?|(?:왜|어떻게|무엇이|뭐가|결과는)[^.?]{0,12}\?)(?= |$)", "para", False, 1),
-    ("STR-11", "ERROR", "wrap-up pivot", r"\b(?:[Ii]n conclusion|[Ii]n summary|[Tt]o sum up|[Tt]o summarize|[Aa]ll in all|[Uu]ltimately,|[Aa]t the end of the day)\b|결론적으로|요약하면|종합하면|정리하자면|정리하면", "prose", False, 1),
+    ("STR-11", "WARN", "wrap-up pivot", r"\b(?:[Ii]n conclusion|[Ii]n summary|[Tt]o sum up|[Tt]o summarize|[Aa]ll in all|[Aa]t the end of the day)\b|\b[Uu]ltimately,|결론적으로|요약하면|종합하면|정리하자면|정리하면", "prose", False, 1),
     ("STR-12", "WARN", "rallying close", r"\b(?:[Nn]ow is the time|[Ii]t(?:'s| is) time to|[Tt]he future (?:is|belongs|remains)|[Tt]he possibilities are endless|[Oo]nly time will tell|[Dd]espite these challenges)\b|할 때입니다|할 때다\b|시점입니다|할 순간입니다|나아가야 (?:합니다|한다)|을 넘어 [^.]{1,20}로[.]?$", "prose", False, 1),
 
     # English vocabulary. Dated: tell lists decay as models are tuned against them.
@@ -68,13 +69,13 @@ PATTERNS = [
     ("EN-03", "WARN", "abstract filler noun", r"\b(?:tapestry|realm|landscape|ethos|zeitgeist|cornerstone|nexus|synergy|paradigm|plethora|myriad|testament|journey|ecosystem)\b", "prose", False, 1),
     ("EN-04", "WARN", "significance puffery", r"is a testament to|serves as a reminder|underscores the importance|marks? a (?:pivotal|turning|significant) (?:moment|point)|setting the stage for|shaping the future of|stands as a|plays a (?:crucial|vital|key|pivotal) role", "prose", False, 1),
     ("EN-05", "WARN", "-ing significance tail", r", (?:highlighting|underscoring|emphasizing|ensuring|reflecting|symbolizing|contributing to|fostering|showcasing|aligning with|paving the way) ", "prose", False, 1),
-    ("EN-06", "ERROR", "vague attribution", r"\b(?:[Ii]ndustry reports|[Oo]bservers have (?:cited|noted)|[Ee]xperts (?:argue|say|agree|believe)|[Ss]ome critics argue|[Ss]tudies (?:show|suggest|have shown)|[Rr]esearch (?:shows|suggests))\b", "prose", False, 1),
+    ("EN-06", "WARN", "vague attribution (name the source)", r"\b(?:[Ii]ndustry reports|[Oo]bservers have (?:cited|noted)|[Ee]xperts (?:argue|say|agree|believe)|[Ss]ome critics argue|[Ss]tudies (?:show|suggest|have shown)|[Rr]esearch (?:shows|suggests))\b", "prose", False, 1),
     ("EN-07", "WARN", "stock connective", r"\b(?:Furthermore|Moreover|Additionally|In light of this|Moving forward|Without further ado|In today's (?:fast-paced|ever-changing|rapidly evolving))\b", "prose", False, 1),
     ("EN-08", "WARN", "copula avoidance", r"\b(?:serves as|stands as|functions as|represents a|boasts an?)\b", "prose", False, 1),
 
     # Korean.
-    ("KO-01", "ERROR", "comma after a -고 connective ending", r"(?:하고|되고|있고|없고|지고|리고|추고|이고|기고|우고|주고|보고|가고|오고|서고|두고|놓고|나고|타고|사고|자고|피고|열고|걸고|받고|맡고|남고|묶고|쓰고|끄고|넣고|찍고|섞고|짓고|굽고|들고), ", "prose", False, 1),
-    ("KO-02", "ERROR", "comma after a connective ending", r"(?:며|지만|면서|는데|아서|어서|해서|워서|라서|고서|다가|거나|든지|더니|으나), ", "prose", False, 1),
+    ("KO-01", "ERROR", "comma after a -고 connective ending", r"(?:하고|되고|있고|없고|지고|리고|추고|이고|우고|주고|가고|오고|서고|두고|놓고|나고|타고|피고|열고|걸고|받고|맡고|남고|묶고|쓰고|끄고|넣고|찍고|섞고|짓고|굽고|들고), (?![가-힣]{1,6}(?:,|\s(?:순서|순으로|등|및)))", "prose", False, 1),
+    ("KO-02", "ERROR", "comma after a connective ending", r"(?:며|지만|면서|는데|아서|어서|해서|워서|라서|고서|다가|거나|든지|더니|으나), (?![가-힣]{1,6}(?:,|\s(?:순서|순으로|등|및)))", "prose", False, 1),
     ("KO-03", "WARN", "can-do ending repeated (할 수 있습니다)", r"[가-힣] 수 있(?:습니다|다)(?=[.,\s]|$)", "prose", False, 3),
     ("KO-04", "WARN", "significance inflation", r"매우 중요|시사하는 바가|주목할 만|간과할 수 없|의미가 크|큰 의미를 가", "prose", False, 1),
     ("KO-05", "WARN", "hype or cliche word", r"혁신적|획기적|선도적|차별화된|탁월한|원활한|압도적|막강한|폭발적|파격적|기하급수적|끝없이", "prose", False, 1),
@@ -125,120 +126,130 @@ def strip_inline(s):
     s = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", s)
     s = re.sub(r"<https?://[^>]*>|https?://\S+", " ", s)
     s = re.sub(r"<[^>]+>", " ", s)
-    return s
+    return html.unescape(s)
 
 
 def md_blocks(lines):
-    """Yield (kind, [(lineno, raw, text)]) blocks. kind: heading, para, item, table, other."""
+    """Yield (kind, [(lineno, raw, text)]) blocks of visible text. kind: heading, para, item, table, line.
+    Skips front matter, fenced and indented code (also inside blockquotes), HTML comments and slop-lint: off regions."""
     i, n = 0, len(lines)
-    off = False
-    in_comment = False
+    off = in_comment = False
+    fence = None
+    indent_code = False
+    prev_blank = True
+    last_kind = None
     block, kind = [], None
+    out = []
 
     def flush():
-        nonlocal block, kind
+        nonlocal block, kind, last_kind
         if block:
-            out = (kind, block)
-            block, kind = [], None
-            return out
-        return None
+            out.append((kind, block))
+            last_kind = kind
+        block, kind = [], None
 
     if n and lines[0].strip() == "---":
         j = 1
         while j < n and lines[j].strip() not in ("---", "..."):
             j += 1
         i = j + 1 if j < n else 0
-    fence = None
     while i < n:
         raw = lines[i].rstrip("\n")
         lineno = i + 1
         i += 1
-        s = raw.strip()
+        body = re.sub(r"^\s{0,3}(?:>\s?)+", "", raw)
+        quoted = body != raw
+        s = body.strip()
         if fence:
             if s.startswith(fence):
                 fence = None
             continue
-        m = re.match(r"^\s*(```+|~~~+)", raw)
+        m = re.match(r"^\s*(```+|~~~+)", body)
         if m:
-            b = flush()
-            if b:
-                yield b
+            flush()
             fence = m.group(1)
             continue
-        if re.search(r"<!--\s*slop-lint:\s*off\s*-->", raw):
+        if re.search(r"<!--\s*slop-lint:\s*off\s*-->", body):
             off = True
-            b = flush()
-            if b:
-                yield b
+            flush()
             continue
-        if re.search(r"<!--\s*slop-lint:\s*on\s*-->", raw):
+        if re.search(r"<!--\s*slop-lint:\s*on\s*-->", body):
             off = False
             continue
         if off:
             continue
         if in_comment:
-            if "-->" in raw:
-                in_comment = False
-                raw = raw.split("-->", 1)[1]
-                s = raw.strip()
-            else:
+            if "-->" not in body:
                 continue
-        raw = re.sub(r"<!--.*?-->", " ", raw)
-        if "<!--" in raw:
-            raw = raw.split("<!--", 1)[0]
+            in_comment = False
+            body = body.split("-->", 1)[1]
+        body = re.sub(r"<!--.*?-->", " ", body)
+        if "<!--" in body:
+            body = body.split("<!--", 1)[0]
             in_comment = True
-            s = raw.strip()
+        s = body.strip()
         if not s:
-            b = flush()
-            if b:
-                yield b
+            flush()
+            prev_blank = True
             continue
-        text = strip_inline(raw)
+        # Indented code: four spaces or a tab after a blank line, outside a list.
+        if re.match(r"^(?: {4}|\t)", body) and (indent_code or (prev_blank and last_kind != "item" and kind != "item")):
+            flush()
+            indent_code = True
+            prev_blank = False
+            continue
+        indent_code = False
+        was_blank, prev_blank = prev_blank, False
+        text = strip_inline(body)
+        # Setext heading: a single paragraph line underlined with = or -.
+        if re.match(r"^\s{0,3}(?:=+|-+)\s*$", body) and kind == "para" and len(block) == 1:
+            ln, r0, t0 = block[0]
+            block, kind = [], None
+            out.append(("heading", [(ln, r0, t0.strip())]))
+            last_kind = "heading"
+            continue
         if re.match(r"^#{1,6}\s", s):
-            b = flush()
-            if b:
-                yield b
-            yield ("heading", [(lineno, raw, re.sub(r"^#{1,6}\s+|\s+#+\s*$", "", text.strip()))])
+            flush()
+            out.append(("heading", [(lineno, raw, re.sub(r"^#{1,6}\s+|\s+#+\s*$", "", text.strip()))]))
+            last_kind = "heading"
             continue
         if s.startswith("|"):
             if kind != "table":
-                b = flush()
-                if b:
-                    yield b
+                flush()
                 kind = "table"
             block.append((lineno, raw, text))
             continue
-        if re.match(r"^\s*(?:[-*+]|\d+[.)])\s", raw):
-            b = flush()
-            if b:
-                yield b
+        if re.match(r"^\s*(?:[-*+]|\d+[.)]|:)\s", body):
+            flush()
             kind = "item"
-            block.append((lineno, raw, re.sub(r"^\s*(?:[-*+]|\d+[.)])\s+", "", text)))
+            block.append((lineno, raw, re.sub(r"^\s*(?:[-*+]|\d+[.)]|:)\s+", "", text)))
             continue
-        if re.match(r"^\s*(?:<[^>]+>\s*)+$", raw) or re.match(r"^\s*([-*_])\s*(?:\1\s*){2,}$", raw):
-            b = flush()
-            if b:
-                yield b
+        if re.match(r"^\s*([-*_])\s*(?:\1\s*){2,}$", body):
+            flush()
             continue
-        if kind in ("item", "para"):
-            block.append((lineno, raw, text))
+        if re.match(r"^\s*</?[A-Za-z][^>]*>", body):
+            # An HTML line (<details>, <summary>, <br>) stands alone: its visible text is linted, never joined.
+            flush()
+            if text.strip():
+                out.append(("line", [(lineno, raw, text.strip())]))
+                last_kind = "line"
             continue
-        b = flush()
-        if b:
-            yield b
+        if kind in ("item", "para") and not was_blank and not (quoted and kind == "item"):
+            block.append((lineno, raw, text.strip()))
+            continue
+        flush()
         kind = "para"
-        block.append((lineno, raw, text.lstrip("> ").strip()))
-    b = flush()
-    if b:
-        yield b
+        block.append((lineno, raw, text.strip()))
+    flush()
+    return out
 
 
 def svg_labels(content):
+    """Visible <text> content of an SVG, with comments removed (line numbers kept) and entities decoded."""
+    content = re.sub(r"<!--.*?-->", lambda m: "\n" * m.group(0).count("\n"), content, flags=re.S)
     out = []
     for m in re.finditer(r"<text\b[^>]*>(.*?)</text>", content, re.S):
-        inner = re.sub(r"<[^>]+>", " ", m.group(1))
-        inner = (inner.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
-                 .replace("&quot;", '"').replace("&#39;", "'"))
+        inner = html.unescape(re.sub(r"<[^>]+>", " ", m.group(1)))
         inner = re.sub(r"\s+", " ", inner).strip()
         if inner:
             out.append((content.count("\n", 0, m.start()) + 1, inner))
@@ -264,7 +275,8 @@ def ending(s):
     s = re.sub(r"[\s.!?\"')\]]+$", "", s)
     if not HANGUL.search(s[-3:] if s else ""):
         return None
-    return s[-3:]
+    # 입니다 after any noun is one repeated form; 있습니다 and 없습니다 are different predicates.
+    return s[-4:] if s.endswith("습니다") else s[-3:]
 
 
 def is_triad(s):
@@ -404,6 +416,53 @@ def collect(paths):
     return out
 
 
+SCOPES = ("prose", "para", "heading", "raw", "label")
+
+
+def load_config(cfg, builtin_codes):
+    """Validate a --config object; return (extra specs, disabled codes, gate codes) or raise ValueError."""
+    if not isinstance(cfg, dict):
+        raise ValueError("top level must be an object")
+    unknown = set(cfg) - {"disable", "gate", "checks"}
+    if unknown:
+        raise ValueError("unknown keys: %s" % ", ".join(sorted(unknown)))
+    for key in ("disable", "gate", "checks"):
+        if not isinstance(cfg.get(key, []), list):
+            raise ValueError("%s must be a list" % key)
+    for key in ("disable", "gate"):
+        if not all(isinstance(c, str) for c in cfg.get(key, [])):
+            raise ValueError("%s must list code strings" % key)
+    extra, seen = [], set()
+    for n, c in enumerate(cfg.get("checks", []), 1):
+        if not isinstance(c, dict):
+            raise ValueError("check %d must be an object" % n)
+        bad = set(c) - {"code", "level", "message", "pattern", "scope", "ignore_case", "min_count"}
+        if bad:
+            raise ValueError("check %d has unknown keys: %s" % (n, ", ".join(sorted(bad))))
+        code, pat = c.get("code"), c.get("pattern")
+        if not isinstance(code, str) or not re.match(r"^[A-Z][A-Z0-9]*-[A-Za-z0-9]+$", code):
+            raise ValueError("check %d needs a code such as DECK-01" % n)
+        if code in builtin_codes or code in seen:
+            raise ValueError("check %s reuses an existing code; disable the built-in and pick a new code" % code)
+        seen.add(code)
+        if not isinstance(pat, str) or not pat:
+            raise ValueError("check %s needs a pattern" % code)
+        try:
+            re.compile(pat)
+        except re.error as e:
+            raise ValueError("check %s has a bad pattern: %s" % (code, e))
+        level, scope = c.get("level", "WARN"), c.get("scope", "prose")
+        if level not in ("ERROR", "WARN"):
+            raise ValueError("check %s: level must be ERROR or WARN" % code)
+        if scope not in SCOPES:
+            raise ValueError("check %s: scope must be one of %s" % (code, ", ".join(SCOPES)))
+        mc = c.get("min_count", 1)
+        if not isinstance(mc, int) or isinstance(mc, bool) or mc < 1:
+            raise ValueError("check %s: min_count must be a positive integer" % code)
+        extra.append((code, level, str(c.get("message", code)), pat, scope, bool(c.get("ignore_case")), mc))
+    return extra, set(cfg.get("disable", [])), set(cfg.get("gate", []))
+
+
 def main():
     ap = argparse.ArgumentParser(prog="slop-lint", add_help=True,
                                  description="Report script-checkable signs of generated prose.")
@@ -427,16 +486,29 @@ def main():
         except (OSError, ValueError) as e:
             print("slop-lint: cannot read config %s: %s" % (a.config, e), file=sys.stderr)
             return 2
-        disabled |= set(cfg.get("disable", []))
-        gate |= set(cfg.get("gate", []))
-        for c in cfg.get("checks", []):
-            specs.append((c["code"], c.get("level", "WARN"), c.get("message", c["code"]), c["pattern"],
-                          c.get("scope", "prose"), bool(c.get("ignore_case")), int(c.get("min_count", 1))))
+        try:
+            extra, cfg_disable, cfg_gate = load_config(cfg, {sp[0] for sp in specs} | {c[0] for c in COMPUTED})
+        except ValueError as e:
+            print("slop-lint: bad config %s: %s" % (a.config, e), file=sys.stderr)
+            return 2
+        specs.extend(extra)
+        disabled |= cfg_disable
+        gate |= cfg_gate
     levels = {s[0]: s[1] for s in specs}
     messages = {s[0]: s[2] for s in specs}
     min_counts = {s[0]: s[6] for s in specs}
     for code, level, msg in COMPUTED:
         levels[code], messages[code], min_counts[code] = level, msg, 1
+
+    checks = []
+    for code, _lvl, _msg, pat, scope, icase, mc in specs:
+        try:
+            rx = re.compile(pat, re.I if icase else 0)
+        except re.error as e:
+            print("slop-lint: bad pattern for %s: %s" % (code, e), file=sys.stderr)
+            return 2
+        if code not in disabled:
+            checks.append((code, rx, scope, mc))
 
     if a.list:
         for code in levels:
@@ -446,24 +518,16 @@ def main():
         ap.print_usage(sys.stderr)
         return 2
 
-    checks = []
-    for code, _lvl, _msg, pat, scope, icase, _mc in specs:
-        if code in disabled:
-            continue
-        try:
-            checks.append((code, re.compile(pat, re.I if icase else 0), scope, _mc))
-        except re.error as e:
-            print("slop-lint: bad pattern for %s: %s" % (code, e), file=sys.stderr)
-            return 2
-
     files = collect(a.paths)
     hits = []
+    unreadable = 0
     for f in files:
         try:
             with open(f, encoding="utf-8") as fh:
                 content = fh.read()
         except (OSError, UnicodeDecodeError) as e:
             print("slop-lint: cannot read %s: %s" % (f, e), file=sys.stderr)
+            unreadable += 1
             continue
         file_hits = []
         if f.endswith(".svg"):
@@ -495,6 +559,9 @@ def main():
         if code in gate:
             gated += len(hs)
     print("slop-lint: %d error(s), %d warning(s), %d gate hit(s) in %d file(s)" % (errors, warns, gated, len(files)))
+    if unreadable:
+        print("slop-lint: %d file(s) could not be read" % unreadable, file=sys.stderr)
+        return 2
     if a.gate:
         return 1 if gated else 0
     if a.strict:

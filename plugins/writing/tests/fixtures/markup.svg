@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="80">
+  <!-- <text x="10" y="20">Cache — draft label</text> -->
+  <text x="10" y="40">Read path</text>
+  <text x="10" y="60">Cache &#8212; hot tier</text>
+</svg>

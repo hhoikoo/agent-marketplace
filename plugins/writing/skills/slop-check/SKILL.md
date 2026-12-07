@@ -24,7 +24,7 @@ slop-lint --list                   # every code with its level
 
 A project adds its own checks, disables codes or widens the gate with `--config <file.json>`; the format is in the script's header. Code blocks, inline code and text between `<!-- slop-lint: off -->` and `<!-- slop-lint: on -->` are skipped, which is how a rule file quotes bad examples.
 
-Fix every ERROR. For each WARN, either fix it or keep it because the context calls for it (three real items, a contrast that corrects a belief the text set up) and say so in your report. Fix by rewriting the sentence or paragraph from its facts, as the prose-rules skill's section on revising describes, not by swapping the flagged word.
+An ERROR is almost always worth fixing. A WARN asks you to look: fix it, or keep it when the context calls for it (three real items, a contrast that corrects a belief the reader holds) and say why in your report. Fix by rewriting the sentence or paragraph from its facts, as the prose-rules skill's section on revising describes, not by swapping the flagged word.
 
 ## 2. Grade
 
@@ -37,6 +37,6 @@ The grader's first line is a verdict (`PASS`, `REVISE`, `BLOCK` for an honesty f
 
 ## 3. Revise and stop
 
-Apply the fixes, rerun the linter, and grade once more if the first verdict was not `PASS`. Stop after two grading rounds: report what remains with its line, and let the owner decide. A third round mostly trades one pattern for another.
+Apply the fixes, rerun the linter, and grade again if the verdict was not `PASS` and the fixes were substantial. Two rounds are usually enough; further rounds mostly trade one pattern for another, so report what remains with its line and let the owner decide.
 
 Report the linter counts before and after, the final verdict, and every WARN or defect you kept on purpose with its reason.

@@ -38,6 +38,30 @@ expect_codes seeded-ko.md STR-01 STR-02 STR-03 STR-05 STR-06 STR-07 STR-09 STR-1
 expect_codes seeded.svg SVG-01 SVG-02 SVG-04 SVG-05 SVG-06 SVG-07 SVG-08 SVG-09
 
 expect_exit 0 "$lint" --strict "$fx/clean.md"
+expect_exit 0 "$lint" --strict "$fx/clean-ko.md"
+
+# A contrast that corrects a belief is allowed: it warns but never fails the default run or the gate.
+expect_codes contrast.md STR-04
+expect_exit 0 "$lint" "$fx/contrast.md"
+out="$("$lint" -q "$fx/contrast.md")"
+printf '%s\n' "$out" | grep -qE ' (STR-03|STR-11|KO-01|KO-02|EN-06) ' && { echo "FAIL contrast.md: unexpected ERROR code"; fail=1; }
+
+# Visible text only: quoted fences, indented code, Setext headings, HTML lines, definition lines and SVG
+# comments are not prose; entities are decoded.
+out="$("$lint" -q "$fx/markup.md")"
+if ! { [ "$(printf '%s\n' "$out" | grep -cE '^(ERROR|WARN) ')" -eq 1 ] && printf '%s\n' "$out" | grep -q ' PUNC-01 '; }; then
+  echo "FAIL markup.md: expected only PUNC-01 from the &mdash; entity"; printf '%s\n' "$out"; fail=1
+fi
+out="$("$lint" -q "$fx/markup.svg")"
+if ! { [ "$(printf '%s\n' "$out" | grep -cE '^(ERROR|WARN) ')" -eq 1 ] && printf '%s\n' "$out" | grep -q ' SVG-01 .* 1 hit'; }; then
+  echo "FAIL markup.svg: expected one SVG-01 from the numeric dash reference"; printf '%s\n' "$out"; fail=1
+fi
+
+# Unreadable input is a usage error, also under --gate.
+bad="$(mktemp -d)/bad.md"
+printf '\377\376 not utf-8\n' >"$bad"
+expect_exit 2 "$lint" --gate "$bad" 2>/dev/null
+rm -f "$bad"
 expect_exit 1 "$lint" "$fx/seeded-en.md"
 expect_exit 1 "$lint" --gate "$fx/seeded-en.md"
 expect_exit 0 "$lint" --gate "$fx/seeded-ko.md"
@@ -47,6 +71,17 @@ out="$("$lint" -q --config "$fx/config.json" "$fx/config-target.md")"
 printf '%s\n' "$out" | grep -q ' X-01 .*\[gate\]' || { echo "FAIL config: X-01 not reported as a gate code"; fail=1; }
 printf '%s\n' "$out" | grep -q ' EN-01 ' && { echo "FAIL config: EN-01 not disabled"; fail=1; }
 expect_exit 1 "$lint" --gate --config "$fx/config.json" "$fx/config-target.md"
+
+# Bad configs exit 2: missing pattern, wrong top level, unknown scope, reused built-in code, bad regex (also with --list).
+cfgdir="$(mktemp -d)"
+n=0
+for cfg in '{"checks":[{"code":"X-01"}]}' '[]' '{"checks":[{"code":"X-01","pattern":"a","scope":"nope"}]}' \
+  '{"checks":[{"code":"PUNC-01","pattern":"a"}]}' '{"checks":[{"code":"X-01","pattern":"("}]}'; do
+  n=$((n + 1))
+  printf '%s\n' "$cfg" >"$cfgdir/$n.json"
+  expect_exit 2 "$lint" --list --config "$cfgdir/$n.json" 2>/dev/null
+done
+rm -rf "${cfgdir:?}"
 
 # The plugin's own docs quote bad examples only inside code or slop-lint: off markers.
 if ! "$lint" --strict "$plugin/skills" "$plugin/agents" "$plugin/README.md" >/dev/null; then
