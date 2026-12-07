@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# The sample diagram passes diagram-lint; the seeded-defect copy fails and the
+# expected finding codes appear. Static lint always runs; the layout check runs
+# when puppeteer and Chrome are available (PUPPETEER_PATH, CHROME).
+set -uo pipefail
+here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+lint="${here}/../bin/diagram-lint"
+sample="${here}/../skills/diagram/references/example.svg"
+defect="${here}/defect.svg"
+fail=0
+check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1 (got $2, want $3)"; fail=1; fi; }
+
+"${lint}" --tokens >/dev/null 2>&1; check "missing option value is a usage error" "$?" 2
+"${lint}" --no-layout "${sample}" >/dev/null 2>&1; check "sample passes static lint" "$?" 0
+out="$("${lint}" --no-layout "${defect}" 2>&1)"; check "defect fails static lint" "$?" 1
+"${lint}" --no-layout "${here}/ok-marks.svg" >/dev/null 2>&1; check "check mark label passes" "$?" 0
+for code in PALETTE STROKE_WIDTH EFFECTS TERMINAL_PERIOD TEXT_BUDGET "double hyphen"; do
+  case "${out}" in *"${code}"*) echo "ok   defect reports ${code}" ;; *) echo "FAIL defect does not report ${code}"; fail=1 ;; esac
+done
+
+if node -e "process.exit(0)" 2>/dev/null && "${lint}" "${sample}" >/dev/null 2>&1; then
+  out="$("${lint}" "${defect}" 2>&1)"; check "defect fails layout check" "$?" 1
+  case "${out}" in *TEXT_OVERFLOW*) echo "ok   defect reports TEXT_OVERFLOW" ;; *) echo "FAIL defect does not report TEXT_OVERFLOW"; fail=1 ;; esac
+else
+  echo "skip layout check (puppeteer or Chrome not available)"
+fi
+exit "${fail}"

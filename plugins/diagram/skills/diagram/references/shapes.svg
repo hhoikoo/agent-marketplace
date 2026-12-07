@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 232" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+<!-- Markup for the shapes in style.md: datastore, card stack, decision, block arrow, and one arrowhead marker per colour. Copy the part you need and resize it to its label. -->
+<rect width="1000" height="232" fill="#ffffff"/>
+<defs>
+<marker id="ah" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#3a414a"/></marker>
+<marker id="ah-blue" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1071e5"/></marker>
+</defs>
+<g fill="#ffffff" stroke="#000000" stroke-width="2" stroke-linejoin="round">
+<path d="M8,44 V148 A64,13.4 0 0 0 136,148 V44 A64,13.4 0 0 0 8,44 Z"/>
+<path d="M8,44 A64,13.4 0 0 0 136,44" fill="none"/>
+<rect x="215" y="64" width="128" height="56" rx="6"/>
+<rect x="207" y="56" width="128" height="56" rx="6"/>
+<rect x="199" y="48" width="128" height="56" rx="6"/>
+<path d="M480,40 L544,76 L480,112 L416,76 Z"/>
+</g>
+<path d="M608,60 H668 V44 L728,76 L668,108 V92 H608 Z" fill="#f2f3f5" stroke="#000000" stroke-width="2" stroke-linejoin="round"/>
+<g fill="none" stroke-width="2" stroke-linejoin="round">
+<path d="M776,76 H984" stroke="#3a414a" marker-end="url(#ah)"/>
+<path d="M776,124 H984" stroke="#1071e5" marker-end="url(#ah-blue)"/>
+</g>
+<g font-size="17.78" text-anchor="middle" fill="#000000">
+<text x="72" y="104" font-weight="700">store</text>
+<text x="263" y="82" font-weight="700">n of these</text>
+<text x="480" y="82" font-weight="700">route</text>
+</g>
+<g font-size="15.56" font-style="italic" text-anchor="middle" fill="#6f7681">
+<text x="72" y="204">datastore</text>
+<text x="263" y="204">card stack</text>
+<text x="480" y="204">decision</text>
+<text x="668" y="204">block arrow</text>
+<text x="880" y="204">one marker per colour</text>
+</g>
+</svg>

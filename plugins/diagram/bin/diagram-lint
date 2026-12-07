@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# diagram-lint: run both SVG checks on one or more files.
+#   diagram-lint [--tokens tokens.json] [--font-css fonts.css] <file.svg> [more.svg ...]
+# lint-svg.py checks the countable rules (palette, type, text budget, canvas).
+# check-svg.js measures real text layout in Chrome (overflow, overlap, clipping);
+# it needs puppeteer, so use --no-layout to run the static lint alone.
+# Exit codes: 0 clean, 1 a finding failed, 2 bad usage, 3 only the layout check could not run.
+set -euo pipefail
+here="$(cd -- "$(dirname -- "$(realpath "${BASH_SOURCE[0]}")")" && pwd)"
+scripts="${here}/../skills/diagram/scripts"
+tokens=() fontcss=() layout=1 files=()
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --tokens|--font-css)
+      [ "$#" -ge 2 ] || { echo "diagram-lint: $1 needs a file argument" >&2; exit 2; }
+      if [ "$1" = "--tokens" ]; then tokens=(--tokens "$2"); else fontcss=(--font-css "$2"); fi
+      shift 2 ;;
+    --no-layout) layout=0; shift ;;
+    -h|--help) sed -n 2,8p "${BASH_SOURCE[0]}"; exit 0 ;;
+    -*) echo "diagram-lint: unknown option $1" >&2; exit 2 ;;
+    *) files+=("$1"); shift ;;
+  esac
+done
+[ "${#files[@]}" -gt 0 ] || { echo "usage: diagram-lint [--tokens f.json] [--font-css f.css] [--no-layout] <file.svg>..." >&2; exit 2; }
+status=0
+python3 "${scripts}/lint-svg.py" ${tokens[@]+"${tokens[@]}"} "${files[@]}" || status=1
+if [ "${layout}" = 1 ]; then
+  rc=0
+  node "${scripts}/check-svg.js" ${fontcss[@]+"${fontcss[@]}"} "${files[@]}" || rc=$?
+  case "${rc}" in
+    0) ;;
+    3) echo "diagram-lint: layout check did not run (puppeteer not found); static lint result stands. Install puppeteer or set PUPPETEER_PATH, or pass --no-layout." >&2
+       [ "${status}" = 0 ] && status=3 ;;
+    *) status=1 ;;
+  esac
+fi
+exit "${status}"

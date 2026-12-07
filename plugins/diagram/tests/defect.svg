@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 340" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+<!-- Seeded defects for tests/lint.sh: off-palette colour, odd stroke width, gradient, long label with a period, text overflowing its box. Original: A request crosses the edge, reaches the app, and the app reads a cache or the database. Colour marks the one component that holds a copy of the data. -->
+<rect width="1000" height="340" fill="#ffffff"/>
+<defs>
+<marker id="ah" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#3a414a"/></marker>
+<linearGradient id="g"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#edf5ff"/></linearGradient></defs>
+<rect x="440" y="56" width="536" height="244" rx="6" fill="none" stroke="#3a414a" stroke-width="2.5" stroke-dasharray="6 4"/>
+<rect x="24" y="150" width="140" height="56" rx="28" fill="#ffffff" stroke="#000000" stroke-width="2"/>
+<rect x="236" y="150" width="140" height="56" rx="6" fill="#ffffff" stroke="#000000" stroke-width="2"/>
+<rect x="480" y="150" width="140" height="56" rx="6" fill="#ffffff" stroke="#000000" stroke-width="2"/>
+<rect x="700" y="84" width="140" height="56" rx="6" fill="url(#g)" stroke="#12ab34" stroke-width="2"/>
+<rect x="700" y="216" width="140" height="56" rx="6" fill="#ffffff" stroke="#000000" stroke-width="2"/>
+<g fill="none" stroke="#3a414a" stroke-width="2" stroke-linejoin="round">
+<path d="M164,178 H228" marker-end="url(#ah)"/>
+<path d="M376,178 H472" marker-end="url(#ah)"/>
+<path d="M620,178 H652 Q664,178 664,166 V124 Q664,112 676,112 H692" marker-end="url(#ah)"/>
+<path d="M620,178 H652 Q664,178 664,190 V232 Q664,244 676,244 H692" marker-end="url(#ah)"/>
+</g>
+<g font-size="17.78" text-anchor="middle" fill="#000000">
+<text x="94" y="184" font-weight="700">client</text>
+<text x="306" y="184" font-weight="700">gateway for every inbound request</text>
+<text x="550" y="184" font-weight="700">app</text>
+<text x="770" y="118" font-weight="700" fill="#1071e5">cache</text>
+<text x="770" y="250" font-weight="700">Database management layer for all stored records.</text>
+</g>
+<text x="460" y="88" font-size="15.56" font-style="italic" fill="#6f7681">backend</text>
+<text x="900" y="30" font-size="15.56">fast -- slow</text>
+</svg>

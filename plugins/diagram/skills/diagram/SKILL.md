@@ -1,0 +1,51 @@
+---
+name: diagram
+description: Draw a hand-built SVG diagram for a document, article or slide, then lint, render and grade it. Use when a figure must show structure that prose cannot, in few words, and should speak for itself without a title.
+argument-hint: "<what the diagram should show> [output path]"
+---
+
+# Diagram
+
+Draw an SVG figure that a reader understands at a glance and again on a second look. A diagram carries structure; it does not repeat the text next to it. Unguided models make diagrams with too many words, no type hierarchy, colour that encodes nothing and a title that duplicates the page, and this skill steers away from those.
+
+`$ARGUMENTS` is what the figure should show, in the author's words, and optionally where to save it. The caller can also pass a token file (canvas, fonts, palette) and a font stylesheet. Without them, use the defaults.
+
+## Before drawing
+
+`${CLAUDE_SKILL_DIR}` below is this skill's directory. Where it appears unexpanded (for example in Codex), use the directory that holds this file.
+
+Read `${CLAUDE_SKILL_DIR}/references/style.md` for the values and `${CLAUDE_SKILL_DIR}/references/archetypes.md` to pick a shape. `${CLAUDE_SKILL_DIR}/references/example.svg` shows the result at small scale and `shapes.svg` has markup for the less common shapes.
+
+Then settle four things, in writing, before any markup:
+
+1. What structure the figure carries that a sentence cannot. If you cannot say, recommend the sentence and stop. Two boxes and one arrow is a sentence.
+2. The archetype. If none fits, say which you rejected and why, and compose from the style rules.
+3. The one variable colour encodes, named in one word. If there is none, use the neutral ramp only. Any other channel in play (weight, dashing, shape) needs a job too, or it goes.
+4. The words. Aim for the fewest that let the figure speak without a title: two to four per label, many labels left out entirely. The page around the figure owns the title and caption.
+
+## Draw
+
+Lay the figure out as a table first (every element with x, y, width, height, multiples of 4), then emit markup from the table. Computing coordinates while writing markup is where models go wrong. Emit in paint order: background, defs, containers, boxes, connectors, text last. Write labels with the width formula in `style.md`, because SVG text does not wrap.
+
+## Check
+
+Lint, then render and look at the image yourself:
+
+```sh
+diagram-lint <file.svg>
+${CLAUDE_SKILL_DIR}/scripts/render-svg.sh <file.svg> <out.png> 1400
+```
+
+`diagram-lint` is the plugin's `bin` command (Claude Code puts it on PATH). Elsewhere run `${CLAUDE_SKILL_DIR}/../../bin/diagram-lint`, or call `scripts/lint-svg.py` and `node scripts/check-svg.js` directly. The static lint checks palette, type sizes, text budget, canvas, arrowhead caps and forbidden effects. The layout check measures real text in Chrome for overflow, occlusion and clipping, and needs puppeteer (or puppeteer-core with `CHROME` set); without it, run the lint with `--no-layout` and say the layout check did not run.
+
+Pass the caller's files through: `--tokens tokens.json` for the linter (keys not listed keep their defaults) and `--font-css fonts.css` for the layout check and the render, so the figure is measured in the fonts the page will use. Fix every error before grading.
+
+## Grade
+
+Dispatch a fresh agent once, using the `diagram-grader` agent where the tool has subagents, or a new session handed `${CLAUDE_SKILL_DIR}/references/grader.md` where it does not. Give it the SVG path, the PNG path and one sentence on what the figure must communicate, counting any colours or panels exactly, because the grader holds you to that sentence. Say nothing about how you drew it or what style you chose.
+
+Apply the whole defect list. Grade again with a fresh agent only when the verdict was `REJECT`, `BLOCK` or a `REVISE` with structural defects; a short list of mechanical fixes needs no second pass. A `REJECT` is a Gate 0 finding: take it to the user with the reasoning and do not restyle.
+
+## Save
+
+Save the SVG where the caller said, or beside the document it belongs to, under a descriptive name, and print the reference to embed it. If the figure should be reused elsewhere, say which file is the source.

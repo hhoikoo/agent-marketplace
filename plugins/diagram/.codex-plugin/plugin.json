@@ -1,0 +1,9 @@
+{
+  "name": "diagram",
+  "description": "Hand-built SVG diagrams for documents, articles and slides, with a linter and a fresh-eyes grader",
+  "author": {
+    "name": "Hyunhoi Koo"
+  },
+  "repository": "https://github.com/hhoikoo/agent-marketplace",
+  "license": "Apache-2.0"
+}
