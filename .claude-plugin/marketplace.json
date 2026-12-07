@@ -9,6 +9,11 @@
       "description": "Skills for day-to-day programming work with agent sessions"
     },
     {
+      "name": "writing",
+      "source": "./plugins/writing",
+      "description": "Writing rules and checks that keep the habits of generated text out of prose"
+    },
+    {
       "name": "slash-menu",
       "source": "./plugins/slash-menu",
       "description": "Replaces the / command list with a grouped menu above the prompt, with descriptions beside it"

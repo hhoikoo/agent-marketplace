@@ -1,0 +1,5 @@
+#!/bin/sh
+# slop-lint lives with the slop-check skill so that installs of the skill alone carry it. This wrapper puts it on
+# PATH for Claude Code, which adds a plugin's bin/ folder to PATH.
+here="$(cd "$(dirname "$0")" && pwd -P)"
+exec "$here/../skills/slop-check/scripts/slop-lint" "$@"
