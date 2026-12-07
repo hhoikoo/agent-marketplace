@@ -36,13 +36,13 @@ PATTERNS = [
     ("PROV-04", "ERROR", "unfilled placeholder", r"\[Your Name\]|\[Insert [^\]]*\]|20[0-9][0-9]-XX-XX|TODO: fill|LOREM IPSUM|[Ll]orem ipsum", "prose", False, 1),
 
     # Punctuation.
-    ("PUNC-01", "ERROR", "em dash", r"—", "prose", False, 1),
-    ("PUNC-02", "ERROR", "en dash outside a number range", r"(?<![0-9])–|–(?![0-9])", "prose", False, 1),
+    ("PUNC-01", "ERROR", "em dash", r"\u2014", "prose", False, 1),
+    ("PUNC-02", "ERROR", "en dash outside a number range", r"(?<![0-9])\u2013|\u2013(?![0-9])", "prose", False, 1),
     ("PUNC-03", "ERROR", "ASCII -- as punctuation", r"(?<=[\w가-힣\)\"'.,]) --? (?=[\w가-힣(\"'])|(?<=[A-Za-z가-힣])--(?=[A-Za-z가-힣])", "prose", False, 1),
-    ("PUNC-04", "ERROR", "curly quotes", r"[“”‘’]", "prose", False, 1),
-    ("PUNC-05", "ERROR", "emoji or decorative symbol", r"[←-⇿✓✔✅❌•✨⭐⚠\U0001f300-\U0001faff]", "prose", False, 1),
-    ("PUNC-06", "WARN", "ellipsis character", r"…", "prose", False, 1),
-    ("PUNC-07", "WARN", "middle dot (keep to one or two per document)", r"·", "prose", False, 3),
+    ("PUNC-04", "ERROR", "curly quotes", r"[\u201c\u201d\u2018\u2019]", "prose", False, 1),
+    ("PUNC-05", "ERROR", "emoji or decorative symbol", r"[\u2190-\u21ff\u2713\u2714\u2705\u274c\u2022\u2728\u2b50\u26a0\U0001f300-\U0001faff]", "prose", False, 1),
+    ("PUNC-06", "WARN", "ellipsis character", r"\u2026", "prose", False, 1),
+    ("PUNC-07", "WARN", "middle dot (keep to one or two per document)", r"\u00b7", "prose", False, 3),
 
     # Format.
     ("FMT-01", "ERROR", "**Label**: list item shape", r"^\s*(?:[-*+]|\d+\.)\s+\*\*[^*]+\*\*\s*:", "raw", False, 1),
@@ -53,7 +53,7 @@ PATTERNS = [
     ("STR-02", "WARN", "counted framing (N layers, axes, stages)", r"\b(?:two|three|four|five|six|seven|[2-9])[- ](?:key |core |main |distinct )?(?:layers?|tiers?|axes|axis|pillars?|stages?|phases?|dimensions?|levels?|lenses|facets?|planes?)\b|(?:[2-9]|두|세|네|다섯|여섯)\s?(?:가지\s?)?(?:계층|축|단계|층위|기둥|차원|관점|레이어)", "prose", False, 1),
     ("STR-03", "ERROR", "negative parallelism (not X but Y)", r"\b[Ii]t(?:'s| is) not (?:just |only |merely |simply )?[^.,;]{1,60}, (?:it(?:'s| is)|but) |\b[Nn]ot (?:just|only|merely|simply) [^.;]{1,80}\bbut (?:also )?|\b(?:isn't|is not|aren't|are not|wasn't) (?:just|merely|simply|only) (?:a |an |about )|\bmore than just\b|아니라|단순(?:히|한) [^.]{1,40}(?:이|가) 아닙니다|아닌가, |인가, |이지 [^.]{0,25}(?:아니|아님)", "prose", False, 1),
     ("STR-04", "WARN", "X rather than Y antithesis", r"\b(?:is|are|was|were|feels|reads|becomes|remains) +[a-z]+ rather than +[a-z]+\b", "prose", False, 1),
-    ("STR-05", "WARN", "question heading or chatty heading", r"[?？]\s*$|(?:는가|인가|린가|은가|한가|운가|된가|을까|일까|할까|날까|나요|까요|뭐가|뭘까)\s*$|^(?:What|Why|How) (?!to\b)", "heading", False, 1),
+    ("STR-05", "WARN", "question heading or chatty heading", r"[?\uff1f]\s*$|(?:는가|인가|린가|은가|한가|운가|된가|을까|일까|할까|날까|나요|까요|뭐가|뭘까)\s*$|^(?:What|Why|How) (?!to\b)", "heading", False, 1),
     ("STR-06", "WARN", "scope note that reads like the writer's instructions", r"\b(?:[Tt]his|[Tt]he) (?:document|article|section|post|answer|response|report|page) (?:does not|doesn't|will not|won't|did not|didn't) (?:cover|address|discuss|include|go into|attempt)|\b(?:is|are) (?:out of|beyond the) scope (?:of|for) this\b|\bas (?:you )?(?:requested|instructed)\b|\bper (?:your|the) (?:instructions|request|brief)\b|\bin this (?:turn|response|reply)\b|이번 (?:문서|글|답변|턴|응답)에서|다루지 않(?:습니다|는다|았습니다)|수행하지 않았습니다|요청(?:하신 대로|에 따라)", "prose", False, 1),
     ("STR-07", "WARN", "tool, rule or abstraction doing a person's act", r"\b(?:[Tt]he |[Tt]his |[Oo]ur )?(?:benchmark|policy|rule|tool|document|report|study|analysis|paper|framework|metric|dashboard|algorithm|architecture|design|approach|strategy|market|industry|era|technology)s? (?:says|argues|believes|wants|knows|decides|thinks|insists|tells us|reminds us|asks|demands|invites|refuses|dreams|promises)\b|(?:정책|규칙|도구|문서|벤치마크|지표|시스템|기술|시대|구조|설계|전략|시장|아키텍처)(?:이|가|은|는) (?:말합니다|말한다|묻는다|묻습니다|요구합니다|요구한다|약속합니다|약속한다|부른다|부릅니다|원한다|원합니다|증명합니다|증명한다)", "prose", False, 1),
     ("STR-08", "WARN", "abstraction where an actor belongs (X starts with, hinges on)", r"\b(?:[Tt]he|[Ee]very|[Aa]ny) (?:answer|solution|fix|story|journey|decision|work|success|change|response) (?:starts|begins|lies|hinges|rests) (?:with|at|in|on)\b|(?:조치|판단|대응|해결|변화|출발점|성공|답)(?:은|는|이|가) [^.]{0,30}(?:에서 시작(?:됩니다|된다|합니다)|에서 출발|로 귀결|에 달려 있)", "prose", False, 1),
@@ -84,10 +84,10 @@ PATTERNS = [
     ("KO-09", "WARN", "stacked hedge", r"것으로 보입니다|것으로 보인다|것으로 판단|라고 여겨|인 듯합니다|인 듯하다|있을 수 있|보여질 수 있", "prose", False, 1),
 
     # SVG text labels.
-    ("SVG-01", "ERROR", "dash in a label", r"[—–]|(?<= )--?(?= )", "label", False, 1),
+    ("SVG-01", "ERROR", "dash in a label", r"[\u2014\u2013]|(?<= )--?(?= )", "label", False, 1),
     ("SVG-02", "ERROR", "ampersand between words in a label", r"(?<![A-Z])&(?![A-Z])", "label", False, 1),
-    ("SVG-03", "ERROR", "emoji or decorative glyph in a label", r"[←-⇿✓✔✅❌•✨⚠\U0001f300-\U0001faff]", "label", False, 1),
-    ("SVG-04", "ERROR", "middle dot in a label", r"·", "label", False, 1),
+    ("SVG-03", "ERROR", "emoji or decorative glyph in a label", r"[\u2190-\u21ff\u2713\u2714\u2705\u274c\u2022\u2728\u26a0\U0001f300-\U0001faff]", "label", False, 1),
+    ("SVG-04", "ERROR", "middle dot in a label", r"\u00b7", "label", False, 1),
     ("SVG-05", "WARN", "trailing period on a label", r"[a-z가-힣]\.$", "label", False, 1),
     ("SVG-06", "WARN", "Title Case label", r"^(?:[A-Z][a-z]+ )+[A-Z][a-z]+$", "label", False, 1),
     ("SVG-07", "WARN", "label starts with a gerund", r"^[A-Z][a-z]+ing\b", "label", False, 1),
@@ -109,7 +109,7 @@ CONNECTIVES = re.compile(r"^(?:Additionally|Moreover|Furthermore|However|Also|In
 _ITEM = r"(?!(?:because|when|if|which|that|so|while|since|but|and|or|then|where)\b)[\w'-]+(?: [\w'-]+){0,3}"
 EN_TRIAD = re.compile(r"(?:^|[\s(:])(" + _ITEM + r"(?:, " + _ITEM + r")+),? (?:and|or) " + _ITEM + r"\b")
 KO_TRIAD = re.compile(r"[\w가-힣]+, [\w가-힣]+(?:, |(?:와|과|및|그리고|이나|나) )[\w가-힣]+")
-SENT_SPLIT = re.compile(r"(?<=[.!?。])[\"')\]]*\s+(?=\S)")
+SENT_SPLIT = re.compile(r"(?<=[.!?\u3002])[\"')\]]*\s+(?=\S)")
 
 
 class Hit:

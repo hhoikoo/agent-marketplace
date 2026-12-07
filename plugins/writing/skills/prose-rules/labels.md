@@ -18,7 +18,7 @@ Diagram labels, box headers, axis labels, legend entries, table cells, captions 
 
 | Instead of | Write |
 |---|---|
-| `Scheduler — GPU aware` | a second line, a colon, or two boxes |
+| `Scheduler`, em dash, `GPU aware` | a second line, a colon, or two boxes |
 | `Writes to disk.` | `Writes to disk` |
 | `Build & Deploy` | `Build and deploy` |
 | `Ingest/Transform` | pick one, or two boxes |
