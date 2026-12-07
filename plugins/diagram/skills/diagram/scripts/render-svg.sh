@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 #
-# render-svg.sh -- rasterize a hand-authored SVG to PNG for visual review.
+# render-svg.sh: rasterize a hand-authored SVG to PNG for visual review.
 #
 # The SVG is inlined into the DOM of a throwaway HTML page and screenshotted by
 # headless Chrome. Inlining lets a page stylesheet's @font-face reach the

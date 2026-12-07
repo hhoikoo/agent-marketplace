@@ -10,9 +10,11 @@ defect="${here}/defect.svg"
 fail=0
 check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1 (got $2, want $3)"; fail=1; fi; }
 
+"${lint}" --tokens >/dev/null 2>&1; check "missing option value is a usage error" "$?" 2
 "${lint}" --no-layout "${sample}" >/dev/null 2>&1; check "sample passes static lint" "$?" 0
 out="$("${lint}" --no-layout "${defect}" 2>&1)"; check "defect fails static lint" "$?" 1
-for code in PALETTE STROKE_WIDTH EFFECTS TERMINAL_PERIOD TEXT_BUDGET; do
+"${lint}" --no-layout "${here}/ok-marks.svg" >/dev/null 2>&1; check "check mark label passes" "$?" 0
+for code in PALETTE STROKE_WIDTH EFFECTS TERMINAL_PERIOD TEXT_BUDGET "double hyphen"; do
   case "${out}" in *"${code}"*) echo "ok   defect reports ${code}" ;; *) echo "FAIL defect does not report ${code}"; fail=1 ;; esac
 done
 

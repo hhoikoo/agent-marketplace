@@ -24,4 +24,5 @@
 <text x="770" y="250" font-weight="700">Database management layer for all stored records.</text>
 </g>
 <text x="460" y="88" font-size="15.56" font-style="italic" fill="#6f7681">backend</text>
+<text x="900" y="30" font-size="15.56">fast -- slow</text>
 </svg>

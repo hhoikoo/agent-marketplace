@@ -12,7 +12,9 @@ Draw an SVG figure that a reader understands at a glance and again on a second l
 
 ## Before drawing
 
-Read `${CLAUDE_SKILL_DIR}/references/style.md` for the values and `${CLAUDE_SKILL_DIR}/references/archetypes.md` to pick a shape. `${CLAUDE_SKILL_DIR}/references/example.svg` shows the result at small scale.
+`${CLAUDE_SKILL_DIR}` below is this skill's directory. Where it appears unexpanded (for example in Codex), use the directory that holds this file.
+
+Read `${CLAUDE_SKILL_DIR}/references/style.md` for the values and `${CLAUDE_SKILL_DIR}/references/archetypes.md` to pick a shape. `${CLAUDE_SKILL_DIR}/references/example.svg` shows the result at small scale and `shapes.svg` has markup for the less common shapes.
 
 Then settle four things, in writing, before any markup:
 

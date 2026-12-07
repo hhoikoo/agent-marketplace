@@ -34,7 +34,7 @@ import sys
 import xml.etree.ElementTree as ET
 from collections import Counter, OrderedDict
 
-# --- token spec -------------------------------------------------------------
+# token spec
 
 # Style tokens. These names are filled by load_tokens() from tokens.default.json,
 # merged with the project's --tokens file.
@@ -118,6 +118,8 @@ EMOJI = re.compile(
     "\ufe0f"                   # variation selector 16
     "]"
 )
+# Check marks are allowed as compact annotations.
+CHECK_MARKS = re.compile("[\u2713\u2714]")
 # Chat-window paste artifacts. Any hit is a defect.
 PROVENANCE = (
     "oaicite", "oai_citation", "contentReference", "citeturn", "turn0search",
@@ -141,7 +143,7 @@ SHAPE_TAGS = ("rect", "circle", "ellipse", "path", "polygon", "polyline", "line"
 # Path and points data pack numbers without separators ("12.258.001" is two).
 NUMBER = re.compile(r"[-+]?(?:\d*\.\d+|\d+)(?:[eE][-+]?\d+)?")
 
-# --- helpers ----------------------------------------------------------------
+# helpers
 
 
 def local(tag):
@@ -447,7 +449,7 @@ def is_opaque(element, parents):
     return True
 
 
-# --- analysis ---------------------------------------------------------------
+# analysis
 
 
 class Report:
@@ -709,7 +711,9 @@ def check_text(report, data):
                 if char == EN_DASH and EN_DASH_NUMERIC.search(node["text"]):
                     continue
                 report.fail("PUNCTUATION", "%s in label: %r" % (name, node["text"]))
-        if EMOJI.search(node["text"]):
+        if "--" in node["text"]:
+            report.fail("PUNCTUATION", "double hyphen in label: %r" % node["text"])
+        if EMOJI.search(CHECK_MARKS.sub("", node["text"])):
             report.fail("PUNCTUATION", "emoji in label: %r" % node["text"])
 
     report.facts["word_count"] = total_words
@@ -825,7 +829,7 @@ def analyze(path, palette):
     return report
 
 
-# --- output -----------------------------------------------------------------
+# output
 
 
 def format_report(report):
@@ -908,7 +912,7 @@ def main():
     else:
         for report in reports:
             print(format_report(report))
-        print("\n--- %d files, %d failing ---\n" % (len(reports), failed))
+        print("\n%d files, %d failing\n" % (len(reports), failed))
 
     return 1 if failed else 0
 

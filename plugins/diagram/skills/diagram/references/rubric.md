@@ -7,7 +7,7 @@ What a fresh reader judges that the linter cannot: whether the figure is worth l
 A failure here cannot be fixed by restyling.
 
 - Does it show structure that prose cannot carry? Two boxes and one arrow is a sentence drawn as geometry.
-- Is there enough content to be a diagram? Three nodes on a full canvas is decoration. A real figure usually carries 15 or more text nodes.
+- Is it more than decoration? Count structure, not words: relations, nesting, order or contrast that a reader could not get from a list. A small figure with five labels can pass; a large one that only spreads a list over a canvas cannot. Few words is a virtue.
 - Does it reward a second look? A first read gives the shape and a second gives the detail.
 - Does it speak for itself? A reader should get the point without a title or caption beside it. If the figure only works with an explanation next to it, the labels are wrong.
 
@@ -19,7 +19,7 @@ Any miss here blocks.
 
 - No text overlaps text, is painted over by a shape, sits on a line, overflows its box or is clipped.
 - Text is readable at the size the figure is shown.
-- Arrowheads reach their targets without overlapping borders. Nothing collides unintentionally.
+- Arrowhead tips touch the border of their targets and do not cross it. Nothing collides unintentionally.
 
 ## Gate 2: encoding
 
@@ -44,7 +44,7 @@ Each is an immediate flag: left-border or top-band accent on a box, tinted round
 
 - One corner radius per file, one arrowhead, orthogonal routes with elbow radius matching the box radius.
 - Repeated siblings share width and pitch exactly. Dimensions are multiples of 4. Alignment is deliberate.
-- Tight crop with about 8 units of margin. The viewBox matches the project's canvas.
+- Tight crop with 8 units of margin. The viewBox matches the project's canvas.
 
 ## Verdicts
 

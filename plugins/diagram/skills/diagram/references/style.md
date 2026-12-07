@@ -4,7 +4,7 @@ The default look: flat, one ink, a blue-tinted neutral ramp, and colour spent on
 
 ## Canvas
 
-`viewBox="0 0 1000 H"` with H at most 560, so one unit is one rendered pixel and the type scale stays true. A taller figure is scaled down by the page, and every size shrinks with it. Crop to about 8 units of margin. Start with a full-bleed white `rect`.
+`viewBox="0 0 1000 H"` with H at most 560, so one unit is one rendered pixel and the type scale stays true. A taller figure is scaled down by the page, and every size shrinks with it. Crop to 8 units of margin on every side. Start with a full-bleed white `rect`.
 
 ## Type
 
@@ -32,8 +32,8 @@ The default look: flat, one ink, a blue-tinted neutral ramp, and colour spent on
 ## Connectors
 
 - One arrowhead everywhere: a filled triangle, `markerWidth` 6, `refX` 10. Define one marker per colour with an explicit fill, because `context-stroke` is not supported everywhere.
-- Orthogonal routes with rounded elbows whose radius matches the box radius: `M650,325 H728 Q740,325 740,337 V413 Q740,425 752,425 H824`. Curves are for leader lines only.
-- End a connector 4 plus the stroke width short of its target, and keep the last straight run at least 14 long so the head has room.
+- Orthogonal routes with rounded elbows whose radius matches the box radius: `M650,325 H734 Q740,325 740,331 V419 Q740,425 746,425 H824` (radius 6 on `rx="6"` boxes). Curves are for leader lines only.
+- End a connector exactly on the target's border so the arrowhead tip touches it, and keep the last straight run at least 14 long so the head has room.
 - Never set `stroke-linecap="round"` on a path with a marker; the cap pokes past the tip.
 - Line meaning: solid is real flow, dashed `6 4` is a logical link or a boundary, dotted is telemetry, `#dfe3e8` is the route not taken.
 
@@ -49,7 +49,7 @@ The default look: flat, one ink, a blue-tinted neutral ramp, and colour spent on
 | cylinder | datastore |
 | card stack, offset 15 right and 8 down | "N of these" |
 
-Draw three of a repeated thing plus `…` or `⋮`, never all N. A box inside a box means part of, so it needs no arrow. Inactive or superseded is grey and dotted, or struck through.
+Markup for the cylinder, card stack, diamond, block arrow and per-colour markers is in `shapes.svg`. Draw three of a repeated thing plus `…` or `⋮`, never all N. A box inside a box means part of, so it needs no arrow. Inactive or superseded is grey and dotted, or struck through.
 
 ## Text in a figure
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * check-svg.js -- geometric self-check for hand-authored SVG diagrams.
+ * check-svg.js: geometric self-check for hand-authored SVG diagrams.
  *
  * Loads the SVG *inlined into a page DOM*, lets Chrome do real text layout,
  * then measures every text node
@@ -301,7 +301,7 @@ const PROBE = function (cfg) {
   }
 
   // Occlusion: text painted before an opaque shape that covers it. SVG has no
-  // z-index -- document order IS paint order -- so a label emitted before its
+  // z-index: document order is paint order, so a label emitted before its
   // container group silently disappears under it.
   const inDocOrder = [...svg.querySelectorAll('*')];
   const idx = new Map(inDocOrder.map((el, i) => [el, i]));
@@ -324,7 +324,7 @@ const PROBE = function (cfg) {
       c.r.right >= b.r.right - 0.5 && c.r.bottom >= b.r.bottom - 0.5);
     if (covered) {
       findings.push({ level: 'error', code: 'OCCLUDED_TEXT', text: b.txt,
-        detail: `painted before an opaque <${covered.el.tagName}> (${covered.r.w}x${covered.r.h} at ${covered.r.x},${covered.r.y}) that fully covers it -- move the text later in document order` });
+        detail: `painted before an opaque <${covered.el.tagName}> (${covered.r.w}x${covered.r.h} at ${covered.r.x},${covered.r.y}) that fully covers it; move the text later in document order` });
     }
   }
 
@@ -354,7 +354,7 @@ const PROBE = function (cfg) {
   const probeWidth = (weight, family) => {
     const c = document.createElement('canvas').getContext('2d');
     c.font = `${weight} 40px ${family}`;
-    return c.measureText('MWQ@ilj0—한글가나').width;
+    return c.measureText('MWQ@ilj0\u2014한글가나').width;
   };
   const fontResolves = (name, weight) => {
     if (GENERIC_FAMILY.test(name)) return true;
@@ -472,7 +472,13 @@ function printResult(r) {
   try { opts.fontFaces = fontFaces(opts.fontCss); } catch (e) { console.error(`check-svg: ${e.message}`); process.exit(2); }
   opts.scratchDir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-svg.'));
 
-  const puppeteer = resolvePuppeteer();
+  let puppeteer;
+  try {
+    puppeteer = resolvePuppeteer();
+  } catch (e) {
+    console.error(`check-svg: ${e.message}`);
+    process.exit(3);
+  }
   const browser = await puppeteer.launch({
     headless: true,
     ...(process.env.CHROME ? { executablePath: process.env.CHROME } : {}),
@@ -497,7 +503,7 @@ function printResult(r) {
     results.forEach(printResult);
     const errors = results.reduce((n, r) => n + r.findings.filter(f => f.level === 'error').length, 0);
     const warns = results.reduce((n, r) => n + r.findings.filter(f => f.level === 'warn').length, 0);
-    console.log(`\n--- ${results.length} files, ${errors} errors, ${warns} warnings ---\n`);
+    console.log(`\n${results.length} files, ${errors} errors, ${warns} warnings\n`);
   }
   process.exit(failed ? 1 : 0);
 })().catch(e => { console.error(`check-svg: ${e.message}`); process.exit(2); });
