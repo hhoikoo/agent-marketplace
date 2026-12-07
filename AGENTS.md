@@ -9,10 +9,12 @@ claude plugin validate .                 # manifests and catalog; "no version" w
 claude plugin test plugins/work          # hook tests (nudge)
 claude plugin test plugins/slash-menu
 agy plugin validate plugins/work         # agy manifest; "no version" and "no logo" notes are expected
-shellcheck plugins/*/skills/*/scripts/*.sh plugins/work/hooks/*.sh plugins/work/tests/*.sh plugins/work/bin/work-msg
+shellcheck plugins/*/skills/*/scripts/*.sh plugins/work/hooks/*.sh plugins/work/tests/*.sh plugins/work/bin/work-msg plugins/diagram/bin/diagram-lint plugins/diagram/tests/lint.sh
 plugins/work/tests/backends.sh           # scripted launch, replace and close per backend; needs the scratch setup below
 plugins/work/tests/scripts.sh            # set-resume.sh, the SessionStart hook, spawn-herdr.sh; same scratch setup
 plugins/work/tests/work-msg.sh           # work-msg: delivery, queue, broadcast, targets; same scratch setup
+plugins/diagram/tests/lint.sh           # diagram-lint passes the sample SVG and catches the seeded defects; layout part needs PUPPETEER_PATH and Chrome
+agy plugin validate plugins/diagram
 npx skills@latest add . --list           # skills discovery as npx skills sees it
 ```
 

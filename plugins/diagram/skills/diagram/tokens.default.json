@@ -1,0 +1,73 @@
+{
+ "_about": "Default style tokens for the diagram skill. A project passes its own file with --tokens (lint-svg.py) and keeps only the keys it changes; keys it leaves out fall back to these values.",
+ "fontFamily": "system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif",
+ "monoFamily": "ui-monospace, Menlo, Consolas, monospace",
+ "canvas": {
+  "width": 1000,
+  "maxHeight": 560
+ },
+ "typeLadder": [
+  13.33,
+  15.56,
+  17.78,
+  20,
+  22.22,
+  26.67
+ ],
+ "maxFontSizes": 4,
+ "fontWeights": [
+  "400",
+  "700"
+ ],
+ "strokeWidths": [
+  1,
+  2,
+  3,
+  4,
+  5,
+  7
+ ],
+ "radius": 6,
+ "maxHues": 3,
+ "maxSaturatedAreaShare": 0.2,
+ "words": {
+  "perLabelFail": 6,
+  "perLabelWarn": 4,
+  "canvasWarn": 35
+ },
+ "palette": {
+  "#000000": "ink/outline",
+  "#3a414a": "ink/connector",
+  "#333333": "text/annotation",
+  "#4c535d": "text/zone",
+  "#5a6c86": "text/secondary",
+  "#6f7681": "text/scene",
+  "#ffffff": "ramp/00",
+  "#f2f3f5": "ramp/01",
+  "#eef0f3": "ramp/02",
+  "#dfe3e8": "ramp/03",
+  "#dbdee3": "ramp/04",
+  "#ced4db": "ramp/05",
+  "#b4bdc8": "ramp/06",
+  "#aeb8c3": "ramp/07",
+  "#979ea8": "ramp/08",
+  "#7d8998": "ramp/09",
+  "#fff3d9": "amber/pale",
+  "#fc9432": "amber/mid",
+  "#cc4e00": "amber/dark",
+  "#edf5ff": "blue/pale",
+  "#6db1ff": "blue/mid",
+  "#1071e5": "blue/dark",
+  "#cfe4ff": "blue/area",
+  "#d7faf5": "teal/pale",
+  "#00c2a8": "teal/mid",
+  "#008573": "teal/dark",
+  "#e3fae3": "green/pale",
+  "#39b176": "green/mid",
+  "#008a0e": "green/dark",
+  "#fff0fb": "pink/pale",
+  "#ff80df": "pink/mid",
+  "#d916a8": "pink/dark",
+  "#e81313": "red/defect"
+ }
+}
