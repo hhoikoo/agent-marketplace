@@ -6,6 +6,7 @@ Personal plugin marketplace for Claude Code, Codex and Antigravity (`agy`).
 |---|---|---|---|---|
 | `work` | yes | skills only | skills only | Skills `grill` (interview the user until a plan has no open questions), `handover` (write a takeover prompt for a fresh session; `--continue` also starts that session in place), `spawn` (start an agent session from a prompt file, as a Herdr terminal or a tmux window, or replacing the current terminal or pane), `pr` (verify a finished PR, get it an independent review and land it per repo policy) and `orchestrate` (run a master session that drives worker sessions in Herdr, or in tmux when Herdr is absent). In Claude Code it also nudges every session to hand over (`/work:handover --auto`) once its context passes `HANDOVER_PERCENT`, default 45; set it to `off` to disable. |
 | `diagram` | yes | skills only | skills only | Skill `diagram` (draw a hand-built SVG figure with minimal text, lint it with `diagram-lint`, render it and have a fresh agent grade it) and agent `diagram-grader`. Style tokens and fonts come from the caller (`--tokens`, `--font-css`); `tokens.default.json` is the neutral default. The layout check needs puppeteer and Chrome. |
+| `writing` | yes | skills only | skills only | Skills `prose-rules` (house rules for prose, lists and labels in English and Korean, one file a writer model can be handed whole) and `slop-check` (run `slop-lint`, then a fresh-eyes review by the `slop-grader` agent). `slop-lint` is a stdlib Python linter for Markdown, text and SVG labels; projects add checks with `--config`. |
 | `slash-menu` | yes | no | no | Replaces the `/` command list with a grouped menu above the prompt, with descriptions beside it. |
 
 ## Install
@@ -17,6 +18,7 @@ claude plugin marketplace add hhoikoo/agent-marketplace
 claude plugin install work@hhoikoo
 claude plugin install slash-menu@hhoikoo
 claude plugin install diagram@hhoikoo
+claude plugin install writing@hhoikoo
 ```
 
 Skills run as `/work:grill`, `/work:handover`, `/work:spawn`, `/work:pr` and `/work:orchestrate`.
@@ -27,6 +29,7 @@ Codex:
 codex plugin marketplace add hhoikoo/agent-marketplace
 codex plugin add work@hhoikoo
 codex plugin add diagram@hhoikoo
+codex plugin add writing@hhoikoo
 ```
 
 Antigravity (`agy`) has no command that adds a third-party marketplace, so it installs the plugin from a local checkout of this repo:
@@ -59,6 +62,7 @@ plugins/work/
   hooks/claude-hooks.json           Claude Code hooks module (not hooks.json, which Codex loads)
 plugins/slash-menu/                 Claude Code hooks module
 plugins/diagram/                    skills, agent and bin/diagram-lint, same three manifests as work
+plugins/writing/                    skills, agent and bin/slop-lint, same three manifests as work
 ```
 
 ## Herdr and tmux
