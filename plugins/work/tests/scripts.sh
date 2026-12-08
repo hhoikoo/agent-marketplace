@@ -200,7 +200,7 @@ check "view: the owner went to another space meanwhile, so nothing is put back" 
 away none STUB_TAB=tab9 STUB_FRONT=t5
 check "view: the owner chose another tab meanwhile, so nothing is put back" bash -c "! grep -q 'select' '$tmp/app-calls'"
 
-# Codex startup dialogs: spawn answers hooks review and the update prompt with Esc and the model notice with "Use existing model", and answers nothing else; a start-up that never ends leaves the terminal with work.state=stalled and a non-zero exit.
+# Codex startup dialogs: spawn answers the folder-trust dialog with Enter on "Trust and continue" (not with SPAWN_TRUST_ACCEPT=0), hooks review and the update prompt with Esc and the model notice with "Use existing model", and answers nothing else; a start-up that never ends leaves the terminal with work.state=stalled and a non-zero exit.
 fc=$here/fake-codex.sh
 template st-codex "env WRONGKEY_FILE=$tmp/wrongkey $fc"
 template st-codex-never "env MODE=never $fc"
@@ -213,6 +213,21 @@ w=$(sed -n 's/^target=\([^ ]*\) .*/\1/p' <<<"$out")
 check "codex dialogs: spawn gets past all three and exits 0" eq "$rc" 0
 check "codex dialogs: work.state is running and the first task arrived" bash -c "[[ \$(hc get '$w' --json | jq -r '.labels[\"work.state\"]') == running ]] && hc read '$w' --lines 0 | grep -q 'task: Read '"
 check "codex dialogs: no wrong key was sent" bash -c "[[ ! -e '$tmp/wrongkey' ]]"
+# Folder trust: Codex shows it with a null status. Spawn answers "Trust and continue" with Enter, and with SPAWN_TRUST_ACCEPT=0 sends nothing and exits 1.
+template st-codex-trust "env TRUST=1 WRONGKEY_FILE=$tmp/wrongkey-trust $fc"
+out=$(SPAWN_SETTLE=40 "$spawn" --template st-codex-trust --name tct --role worker --project tsx "$tmp/prompt.md" 2>&1)
+rc=$?
+w=$(sed -n 's/^target=\([^ ]*\) .*/\1/p' <<<"$out")
+[[ -n $w ]] && echo "$w" >>"$made"
+check "codex folder trust: spawn accepts it and exits 0" eq "$rc" 0
+check "codex folder trust: work.state is running, the first task arrived and spawn said it accepted" bash -c "[[ \$(hc get '$w' --json | jq -r '.labels[\"work.state\"]') == running ]] && hc read '$w' --lines 0 | grep -q 'task: Read ' && grep -q 'accepted the folder-trust dialog' <<<'$out'"
+check "codex folder trust: no wrong key was sent" bash -c "[[ ! -e '$tmp/wrongkey-trust' ]]"
+out=$(SPAWN_SETTLE=20 SPAWN_TRUST_ACCEPT=0 "$spawn" --template st-codex-trust --name tcr --role worker --project tsx "$tmp/prompt.md" 2>&1)
+rc=$?
+w=$(hc ls --json --label work.name=tcr 2>/dev/null | jq -r '.terminals[0].address // empty')
+[[ -n $w ]] && echo "$w" >>"$made"
+check "codex folder trust, SPAWN_TRUST_ACCEPT=0: exit 1 and the message names the setting" bash -c "[[ $rc -eq 1 ]] && grep -q 'SPAWN_TRUST_ACCEPT=0' <<<'$out'"
+check "codex folder trust, SPAWN_TRUST_ACCEPT=0: the dialog is left unanswered" bash -c "[[ -n '$w' ]] && hc read '$w' --lines 0 | grep -q 'Trust and continue'"
 out=$(SPAWN_SETTLE=4 "$spawn" --template st-codex-never --name tcn --role worker --project tsx "$tmp/prompt.md" 2>&1)
 rc=$?
 w=$(sed -n 's/^target=\([^ ]*\) .*/\1/p' <<<"$out")
