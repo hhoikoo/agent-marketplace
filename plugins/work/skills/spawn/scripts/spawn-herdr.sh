@@ -21,7 +21,7 @@
 #   --away              put the new tab away (Herdr settled tab: its terminals keep running, it leaves the tab strip, Herdr brings it back when an agent in it needs the person); only when the Herdr app runs and the tab exists, never for a stalled start, ignored with --replace
 #   --window-name, --session   accepted and ignored (tmux options)
 # For Claude the wait also answers two first-run dialogs: Esc for the autocompact notice (keeps the current setting) and "No, keep ..." for the offer to make auto mode the default (keeps the permission mode), so that a fresh host does not stall; both are recorded in Claude's own state file, which no settings key can pre-fill. The offer also appears when the first task ends, after this script has returned, so a detached watcher answers it then (SPAWN_WATCH).
-# For Codex the wait also answers its startup dialogs: Esc for hooks review and the update prompt (hooks are never trusted, the update never chosen), "Use existing model" for the model notice.
+# For Codex the wait also answers its startup dialogs: "Trust and continue" for the folder-trust dialog (also stopped by SPAWN_TRUST_ACCEPT=0), Esc for hooks review and the update prompt (hooks are never trusted, the update never chosen), "Use existing model" for the model notice.
 # Workers (role worker) start with --keep and --outlive-parent. Without --replace the terminal is
 # also given a background tab in the master's space when the Herdr app is running.
 # Inherited by default: ORCH_ROLE and HANDOVER_PERCENT when set. A session on this machine also gets WORK_MSG, the absolute path of the plugin's work-msg command. The new session gets SPAWN_NAME,
@@ -271,12 +271,29 @@ deadline=$((SECONDS + ${SPAWN_SETTLE:-60})) accepted=0
 is_codex=0
 if [[ $template == *codex* || $tpl_cmd =~ (^|[[:space:]/])codex([[:space:]]|$) ]]; then is_codex=1; fi
 answered=0 answered_at=-10 dialog_at=-10
-# Codex shows its startup dialogs with a null status. Answer only the three known ones, from the last lines of the screen: Esc skips hooks review (stores nothing, trusts nothing) and the update prompt (never "Update now"); the model notice gets "Use existing model".
+# Codex shows its startup dialogs with a null status, so the trust branch of the wait below never sees them. Answer only the four known ones, from the last lines of the screen: "Trust and continue" for the folder-trust dialog (unless SPAWN_TRUST_ACCEPT=0), Esc skips hooks review (stores nothing, trusts nothing) and the update prompt (never "Update now"); the model notice gets "Use existing model".
 codex_dialog() {
   local s l
   s=$(last_lines)
   [[ $answered -lt 8 && $((SECONDS - answered_at)) -ge 2 ]] || return 0
-  if grep -qF 'Hooks need review' <<<"$s" || { grep -qF 'Update now' <<<"$s" && grep -qF 'Skip until next version' <<<"$s"; }; then
+  if grep -qF 'Trust this folder?' <<<"$s" && grep -qF 'Trust and continue' <<<"$s"; then
+    if [[ ${SPAWN_TRUST_ACCEPT:-1} == 0 ]]; then
+      restore
+      die "$addr: '$cwd' is not a trusted folder and SPAWN_TRUST_ACCEPT=0; have the user accept the dialog in $addr"
+    fi
+    # "Trust and continue" is option 1 and normally selected; never send Enter on "Back to ...".
+    if ! grep -qE '^ *[›❯>] +1\. Trust and continue' <<<"$s"; then
+      hc keys "$addr" up >/dev/null || true
+      for _ in 1 2 3 4 5 6 7 8 9 10; do
+        sleep 0.2
+        l=$(last_lines)
+        grep -qE '^ *[›❯>] +1\. Trust and continue' <<<"$l" && break
+      done
+      grep -qE '^ *[›❯>] +1\. Trust and continue' <<<"$l" || return 0
+    fi
+    hc keys "$addr" enter >/dev/null || true
+    accepted=1
+  elif grep -qF 'Hooks need review' <<<"$s" || { grep -qF 'Update now' <<<"$s" && grep -qF 'Skip until next version' <<<"$s"; }; then
     hc keys "$addr" esc >/dev/null || true
   elif grep -qF 'Use existing model' <<<"$s" && grep -qF 'Try new model' <<<"$s"; then
     if ! grep -qE '^ *[›❯>] +2\. Use existing model' <<<"$s"; then
