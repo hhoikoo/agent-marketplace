@@ -11,6 +11,12 @@ fail=0
 check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1 (got $2, want $3)"; fail=1; fi; }
 
 "${lint}" --tokens >/dev/null 2>&1; check "missing option value is a usage error" "$?" 2
+"${lint}" >/dev/null 2>&1; check "no files is a usage error" "$?" 2
+for flag in --help -h; do
+  out="$("${lint}" "${flag}" 2>&1)"; check "${flag} exits 0" "$?" 0
+  case "${out}" in "usage: diagram-lint"*) echo "ok   ${flag} opens with the usage line" ;; *) echo "FAIL ${flag} does not open with the usage line"; fail=1 ;; esac
+  case "${out}" in *"set -euo"*|*"#!"*) echo "FAIL ${flag} prints script source"; fail=1 ;; *) echo "ok   ${flag} prints no script source" ;; esac
+done
 "${lint}" --no-layout "${sample}" >/dev/null 2>&1; check "sample passes static lint" "$?" 0
 out="$("${lint}" --no-layout "${defect}" 2>&1)"; check "defect fails static lint" "$?" 1
 "${lint}" --no-layout "${here}/ok-marks.svg" >/dev/null 2>&1; check "check mark label passes" "$?" 0

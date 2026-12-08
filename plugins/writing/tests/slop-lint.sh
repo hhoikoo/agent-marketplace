@@ -57,6 +57,12 @@ if ! { [ "$(printf '%s\n' "$out" | grep -cE '^(ERROR|WARN) ')" -eq 1 ] && printf
   echo "FAIL markup.svg: expected one SVG-01 from the numeric dash reference"; printf '%s\n' "$out"; fail=1
 fi
 
+# --help and -h print a usage message and exit 0.
+for flag in --help -h; do
+  expect_exit 0 "$lint" "$flag" >/dev/null
+  case "$("$lint" "$flag")" in "usage: slop-lint"*) ;; *) echo "FAIL $flag does not open with the usage line"; fail=1 ;; esac
+done
+
 # Unreadable input is a usage error, also under --gate.
 bad="$(mktemp -d)/bad.md"
 printf '\377\376 not utf-8\n' >"$bad"
