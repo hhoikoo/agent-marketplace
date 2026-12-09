@@ -49,7 +49,7 @@ The default look: flat, one ink, a blue-tinted neutral ramp, and colour spent on
 | cylinder | datastore |
 | card stack, offset 15 right and 8 down | "N of these" |
 
-Markup for the cylinder, card stack, diamond, block arrow and per-colour markers is in `shapes.svg`. Draw three of a repeated thing plus `…` or `⋮`, never all N. A box inside a box means part of, so it needs no arrow. Inactive or superseded is grey and dotted, or struck through.
+Markup for the cylinder, card stack, diamond, block arrow and per-colour markers is in `shapes.svg`. Draw three of a repeated thing plus `…` or `⋮`, never all N. A box inside a box means part of or runs on, so it needs no arrow. An architecture figure nests (component inside what runs it) rather than lining components up in rows; `archetypes.md` has the containment stack. Inactive or superseded is grey and dotted, or struck through.
 
 ## Text in a figure
 

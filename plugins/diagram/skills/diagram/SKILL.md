@@ -16,12 +16,13 @@ Draw an SVG figure that a reader understands at a glance and again on a second l
 
 Read `${CLAUDE_SKILL_DIR}/references/style.md` for the values and `${CLAUDE_SKILL_DIR}/references/archetypes.md` to pick a shape. `${CLAUDE_SKILL_DIR}/references/example.svg` shows the result at small scale and `shapes.svg` has markup for the less common shapes.
 
-Then settle four things, in writing, before any markup:
+Then settle these, in writing, before any markup:
 
 1. What structure the figure carries that a sentence cannot. If you cannot say, recommend the sentence and stop. Two boxes and one arrow is a sentence.
 2. The archetype. If none fits, say which you rejected and why, and compose from the style rules.
 3. The one variable colour encodes, named in one word. If there is none, use the neutral ramp only. Any other channel in play (weight, dashing, shape) needs a job too, or it goes.
 4. The words. Aim for the fewest that let the figure speak without a title: two to four per label, many labels left out entirely. The page around the figure owns the title and caption.
+5. For an architecture or overview figure, the containment tree: for each component, what it runs on or is part of, and which stock part each of ours replaces. Take the scope (how many clusters, which layers exist) from the source, never from symmetry. Mark each layer the point needs; cut the rest. Then draw the tree as nested boxes (the containment stack archetype). If the plan is a row of boxes or a strip of arrows from one box to the next, the containment is missing: go back to the tree.
 
 ## Draw
 
@@ -42,7 +43,7 @@ Pass the caller's files through: `--tokens tokens.json` for the linter (keys not
 
 ## Grade
 
-Dispatch a fresh agent once, using the `diagram-grader` agent where the tool has subagents, or a new session handed `${CLAUDE_SKILL_DIR}/references/grader.md` where it does not. Give it the SVG path, the PNG path and one sentence on what the figure must communicate, counting any colours or panels exactly, because the grader holds you to that sentence. Say nothing about how you drew it or what style you chose.
+Dispatch a fresh agent once, using the `diagram-grader` agent where the tool has subagents, or a new session handed `${CLAUDE_SKILL_DIR}/references/grader.md` where it does not. Give it the SVG path, the PNG path and one sentence on what the figure must communicate, counting any colours or panels exactly, because the grader holds you to that sentence. For an architecture figure, the sentence also states the scope (one cluster, which parts are ours and what they replace), so the grader can flag invented scope. Say nothing about how you drew it or what style you chose.
 
 Apply the whole defect list. Grade again with a fresh agent only when the verdict was `REJECT`, `BLOCK` or a `REVISE` with structural defects; a short list of mechanical fixes needs no second pass. A `REJECT` is a Gate 0 finding: take it to the user with the reasoning and do not restyle.
 
