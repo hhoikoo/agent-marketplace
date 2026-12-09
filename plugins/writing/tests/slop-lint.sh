@@ -57,6 +57,14 @@ if ! { [ "$(printf '%s\n' "$out" | grep -cE '^(ERROR|WARN) ')" -eq 1 ] && printf
   echo "FAIL markup.svg: expected one SVG-01 from the numeric dash reference"; printf '%s\n' "$out"; fail=1
 fi
 
+# STR-18: a "no X" point on two slides, or a slide and a figure, warns; the same point made once does not.
+out="$("$lint" -q "$fx/deck-repeat")"
+printf '%s\n' "$out" | grep -q ' STR-18 ' || { echo "FAIL deck-repeat: expected STR-18"; fail=1; }
+"$lint" -q "$fx/deck-once" | grep -q ' STR-18 ' && { echo "FAIL deck-once: unexpected STR-18"; fail=1; }
+
+# A raw-scope config check sees the Markdown source of table rows, inline code included.
+"$lint" -q --config "$fx/table-raw.json" "$fx/table-raw.md" | grep -q ' X-02 ' || { echo "FAIL table-raw: expected X-02"; fail=1; }
+
 # --help and -h print a usage message and exit 0.
 for flag in --help -h; do
   expect_exit 0 "$lint" "$flag" >/dev/null

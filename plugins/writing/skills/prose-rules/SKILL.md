@@ -15,6 +15,7 @@ Answer these before the first sentence. If one has no answer, ask for it or say 
 
 - What fact or claim does this text state? Name the one main claim.
 - Who reads it, what do they already know, and what must they learn from it?
+- What does the reader care about, and what changes for them? Tell each benefit or consequence from the reader's side. A gain that lands on someone else, such as the team that installs or runs the thing, is not the reader's gain unless it reaches them.
 - What is the shape of the genre? A technical document opens with the point or result and then gives evidence. An essay or blog post may move from shared context to the point. A reference page is ordered by how readers look things up.
 - What is in scope? Leave out what the reader does not need, without announcing that it is left out.
 
@@ -53,6 +54,8 @@ Each pattern has a one-line test. A pattern is a defect when the test fails, not
 - Before: `The change improves speed, reliability and scalability.`
 - After: `The change cuts p99 latency from 800 ms to 120 ms.` (It did nothing measurable for the other two.)
 
+The same goes for bullets, cards and table rows. Three limits, three benefits or three risks made up to fill a slot read as padding to anyone who knows the subject. When the content you were given has two real items, write two, and say so when a brief asks for more than the facts support.
+
 **Counted framing.** A frame of layers, axes, pillars or stages that the content does not need. Test: would the reader miss the count? Name the things instead of counting them.
 
 - Before: `We evaluate the design along three axes.`
@@ -78,6 +81,11 @@ Each pattern has a one-line test. A pattern is a defect when the test fails, not
 - Before: `The parser is reliable: it also runs in two other teams' pipelines and passed an external fuzzing run last year.`
 - After: `The parser is reliable.` (Or give the failure rate, if reliability is in question.)
 
+**Repeated point.** The same point made again in a later section, slide or figure, most often a selling point or something the design avoids. Each mention looks fine alone; together they tell the reader the writer has little else to say. Test: delete the later mention; if the reader loses nothing, it was padding. Make the point once, where it matters most, and let later parts build on it.
+
+- Before: `Overview: The service keeps no local state.` and later `Scaling: With no local state, the service scales out.` and `Recovery: No local state to restore.`
+- After: `Overview: The service keeps no local state, so a new replica serves traffic as soon as it starts and a failed one needs no recovery.`
+
 **Prose shaped like a picture.** Text that describes the shape of a chart or borrows a metaphor from it (`peaks`, `valleys`, `slides into`). Test: does the sentence make sense to someone who has not seen the figure? Give the numbers.
 
 - Before: `After the morning peak, traffic slides into a long valley.`
@@ -88,7 +96,7 @@ Each pattern has a one-line test. A pattern is a defect when the test fails, not
 - Before: `Pricing is outside the scope of this document, and external sources were not compared in this pass.`
 - After: (nothing; leave pricing out)
 
-**Over-compression.** Bridging steps cut out, terms used before they are defined, numbers given before the reader knows what they compare. Test: could a reader who arrives at this section follow its first sentence? Open with where the reader is and what this part shows, define each term at first use, and keep repetition that helps a reader (a summary table, a restated definition).
+**Over-compression.** Bridging steps cut out, terms used before they are defined, numbers given before the reader knows what they compare. Test: could a reader who arrives at this section follow its first sentence? Open with where the reader is and what this part shows, define each term at first use, and keep repetition that helps a reader (a summary table, a restated definition). A command, flag or code name is a term too: say what it does where the reader first meets it. When the reader will not type it, describe the act in words and leave the command out (`the client checks the server's identity before sending data`, not a bare `tool verify`).
 
 **Wrong vocabulary level.** Plain words where the field has an exact term (`the GPU is resting` for `idle`), formal words where the field uses plain ones, or an idiom carried over from another language. Test: is this the word the readers' own field uses? Making text easy is done with order and sentence structure, not by swapping terms.
 
