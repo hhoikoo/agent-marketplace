@@ -22,7 +22,7 @@ Then settle these, in writing, before any markup:
 2. The archetype. If none fits, say which you rejected and why, and compose from the style rules.
 3. The one variable colour encodes, named in one word. If there is none, use the neutral ramp only. Any other channel in play (weight, dashing, shape) needs a job too, or it goes.
 4. The words. Aim for the fewest that let the figure speak without a title: two to four per label, many labels left out entirely. The page around the figure owns the title and caption.
-5. For an architecture or overview figure, the containment tree: for each component, what it runs on or is part of, and which stock part each of ours replaces. Take the scope (how many clusters, which layers exist) from the source, never from symmetry. Mark each layer the point needs; cut the rest. Then draw the tree as nested boxes (the containment stack archetype). If the plan is a row of boxes or a strip of arrows from one box to the next, the containment is missing: go back to the tree.
+5. For a composition figure (what the system is made of, what runs where, where a part fits), the containment tree: for each component, what it runs on or is part of, and which stock part each of ours replaces. Take the scope (how many clusters, which layers exist) from the source, never from symmetry. Mark each layer the point needs; cut the rest. Then draw the tree as nested boxes (the containment stack archetype). If the plan is a row of boxes or a strip of arrows from one box to the next, the containment is missing: go back to the tree.
 
 ## Draw
 

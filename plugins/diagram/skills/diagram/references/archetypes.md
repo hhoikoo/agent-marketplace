@@ -21,7 +21,7 @@ Pick the shape before placing a box. Most bad diagrams are bad because no shape 
 
 ## Containment stack
 
-For an architecture or overview: what a system is made of, what runs on what, and where one part fits or what it replaces. This is the default for any figure that names platform components. Lay it out as containers, not rows:
+For an architecture or overview: what a system is made of, what runs on what, and where one part fits or what it replaces. This is the default when the question is composition: what the system is made of, what runs where, or where a part fits. Request flow, phase progression, timeline and before and after keep their own archetype even when they name platform components; a before and after about composition draws each panel as a containment stack. Lay it out as containers, not rows:
 
 - The infrastructure is the outermost container, at the bottom or wrapping everything. Each component sits inside what it runs on: a process inside its node, a node inside its cluster.
 - Workloads sit above the platform that runs them, in their own container, not as one more band in a row.

@@ -30,9 +30,9 @@ Be strict; this is where generated diagrams fail.
 - Saturation sits on small elements (strokes, one word), not large fills.
 - Every other channel in play (line weight, dashing, shape, nesting) carries a meaning or is removed. A second weight, decorative dashes, or a box inside a box that is neither part of the outer one nor running on it are all noise.
 
-### Containment (architecture, layer and overview figures)
+### Containment (composition figures)
 
-A figure that names platform components must show what runs on what. Each miss blocks.
+A figure whose question is composition (what the system is made of, what runs where, where a part fits) must show what runs on what. Each miss blocks. Request flow, phase progression, timeline and before and after keep their own archetype even when they name platform components, so these checks apply only to a composition figure or the composition panel of a before and after.
 
 - Containment, not rows. A component sits inside what it runs on or is part of. A stack of full-width bands each holding a row of boxes, or a strip of arrows linking one box to the next, where the source has components running inside others, is flat: say which boxes belong inside which.
 - Infrastructure below, workloads above. The platform's own components sit inside the infrastructure they run on, and workloads sit above in their own container. The subject of the figure is placed where it runs, not on top by default.
