@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 452" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+<!-- One cluster: control plane above, worker nodes below. Colour marks ownership: blue parts are ours. -->
+<rect width="1000" height="452" fill="#ffffff"/>
+<rect x="8" y="8" width="984" height="436" rx="6" fill="none" stroke="#3a414a" stroke-width="2" stroke-dasharray="6 4"/>
+<rect x="24" y="46" width="952" height="124" rx="6" fill="#f2f3f5"/>
+<rect x="40" y="84" width="212" height="48" rx="6" fill="#ffffff" stroke="#000000" stroke-width="2"/>
+<rect x="276" y="84" width="212" height="48" rx="6" fill="#edf5ff" stroke="#1071e5" stroke-width="2"/>
+<rect x="512" y="84" width="212" height="48" rx="6" fill="#ffffff" stroke="#000000" stroke-width="2"/>
+<rect x="748" y="84" width="212" height="48" rx="6" fill="#ffffff" stroke="#000000" stroke-width="2"/>
+<rect x="24" y="194" width="288" height="242" rx="6" fill="#f2f3f5"/>
+<rect x="32" y="232" width="272" height="192" rx="6" fill="#ffffff" stroke="#b4bdc8" stroke-width="2"/>
+<rect x="44" y="270" width="248" height="90" rx="6" fill="#f2f3f5" stroke="#b4bdc8" stroke-width="2"/>
+<rect x="56" y="308" width="108" height="40" rx="6" fill="#ffffff" stroke="#000000" stroke-width="2"/>
+<rect x="172" y="308" width="108" height="40" rx="6" fill="#ffffff" stroke="#000000" stroke-width="2"/>
+<rect x="44" y="372" width="112" height="40" rx="6" fill="#ffffff" stroke="#000000" stroke-width="2"/>
+<rect x="164" y="372" width="128" height="40" rx="6" fill="#edf5ff" stroke="#1071e5" stroke-width="2"/>
+<rect x="328" y="194" width="288" height="242" rx="6" fill="#f2f3f5"/>
+<rect x="336" y="232" width="272" height="192" rx="6" fill="#ffffff" stroke="#b4bdc8" stroke-width="2"/>
+<rect x="348" y="270" width="248" height="90" rx="6" fill="#f2f3f5" stroke="#b4bdc8" stroke-width="2"/>
+<rect x="360" y="308" width="108" height="40" rx="6" fill="#ffffff" stroke="#000000" stroke-width="2"/>
+<rect x="476" y="308" width="108" height="40" rx="6" fill="#ffffff" stroke="#000000" stroke-width="2"/>
+<rect x="348" y="372" width="112" height="40" rx="6" fill="#ffffff" stroke="#000000" stroke-width="2"/>
+<rect x="468" y="372" width="128" height="40" rx="6" fill="#edf5ff" stroke="#1071e5" stroke-width="2"/>
+<rect x="632" y="194" width="288" height="242" rx="6" fill="#f2f3f5"/>
+<rect x="640" y="232" width="272" height="192" rx="6" fill="#ffffff" stroke="#b4bdc8" stroke-width="2"/>
+<rect x="652" y="270" width="248" height="90" rx="6" fill="#f2f3f5" stroke="#b4bdc8" stroke-width="2"/>
+<rect x="664" y="308" width="108" height="40" rx="6" fill="#ffffff" stroke="#000000" stroke-width="2"/>
+<rect x="780" y="308" width="108" height="40" rx="6" fill="#ffffff" stroke="#000000" stroke-width="2"/>
+<rect x="652" y="372" width="112" height="40" rx="6" fill="#ffffff" stroke="#000000" stroke-width="2"/>
+<rect x="772" y="372" width="128" height="40" rx="6" fill="#edf5ff" stroke="#1071e5" stroke-width="2"/>
+<text x="24" y="30" font-size="13.33" font-style="italic" fill="#6f7681">cluster</text>
+<text x="40" y="70" font-size="13.33" font-style="italic" fill="#6f7681">control plane</text>
+<text x="146" y="113" font-size="15.56" font-weight="700" text-anchor="middle" fill="#000000">API server</text>
+<text x="382" y="113" font-size="15.56" font-weight="700" text-anchor="middle" fill="#1071e5">custom scheduler</text>
+<text x="618" y="113" font-size="15.56" font-weight="700" text-anchor="middle" fill="#000000">controller manager</text>
+<text x="854" y="113" font-size="15.56" font-weight="700" text-anchor="middle" fill="#000000">state store</text>
+<text x="382" y="154" font-size="13.33" font-style="italic" text-anchor="middle" fill="#1071e5">replaces default</text>
+<text x="40" y="218" font-size="13.33" font-style="italic" fill="#6f7681">worker node</text>
+<text x="48" y="256" font-size="13.33" font-style="italic" fill="#6f7681">operating system</text>
+<text x="60" y="294" font-size="13.33" font-style="italic" fill="#6f7681">container runtime</text>
+<text x="110" y="333" font-size="15.56" font-weight="700" text-anchor="middle" fill="#000000">web pod</text>
+<text x="226" y="333" font-size="15.56" font-weight="700" text-anchor="middle" fill="#000000">training pod</text>
+<text x="100" y="397" font-size="15.56" font-weight="700" text-anchor="middle" fill="#000000">node agent</text>
+<text x="228" y="397" font-size="15.56" font-weight="700" text-anchor="middle" fill="#1071e5">device plugin</text>
+<text x="344" y="218" font-size="13.33" font-style="italic" fill="#6f7681">worker node</text>
+<text x="352" y="256" font-size="13.33" font-style="italic" fill="#6f7681">operating system</text>
+<text x="364" y="294" font-size="13.33" font-style="italic" fill="#6f7681">container runtime</text>
+<text x="414" y="333" font-size="15.56" font-weight="700" text-anchor="middle" fill="#000000">web pod</text>
+<text x="530" y="333" font-size="15.56" font-weight="700" text-anchor="middle" fill="#000000">training pod</text>
+<text x="404" y="397" font-size="15.56" font-weight="700" text-anchor="middle" fill="#000000">node agent</text>
+<text x="532" y="397" font-size="15.56" font-weight="700" text-anchor="middle" fill="#1071e5">device plugin</text>
+<text x="648" y="218" font-size="13.33" font-style="italic" fill="#6f7681">worker node</text>
+<text x="656" y="256" font-size="13.33" font-style="italic" fill="#6f7681">operating system</text>
+<text x="668" y="294" font-size="13.33" font-style="italic" fill="#6f7681">container runtime</text>
+<text x="718" y="333" font-size="15.56" font-weight="700" text-anchor="middle" fill="#000000">web pod</text>
+<text x="834" y="333" font-size="15.56" font-weight="700" text-anchor="middle" fill="#000000">training pod</text>
+<text x="708" y="397" font-size="15.56" font-weight="700" text-anchor="middle" fill="#000000">node agent</text>
+<text x="836" y="397" font-size="15.56" font-weight="700" text-anchor="middle" fill="#1071e5">device plugin</text>
+<text x="948" y="330" font-size="26.67" text-anchor="middle" fill="#4c535d">…</text>
+</svg>

@@ -28,7 +28,17 @@ Be strict; this is where generated diagrams fail.
 - Name the variable colour encodes in one word. "The important box is orange" is a fail, not a system.
 - Each hue has one meaning and each meaning one hue.
 - Saturation sits on small elements (strokes, one word), not large fills.
-- Every other channel in play (line weight, dashing, shape, nesting) carries a meaning or is removed. A second weight, decorative dashes, or a box inside a box that is not part of the outer one are all noise.
+- Every other channel in play (line weight, dashing, shape, nesting) carries a meaning or is removed. A second weight, decorative dashes, or a box inside a box that is neither part of the outer one nor running on it are all noise.
+
+### Containment (composition figures)
+
+A figure whose question is composition (what the system is made of, what runs where, where a part fits) must show what runs on what. Each miss blocks. Request flow, phase progression, timeline and before and after keep their own archetype even when they name platform components, so these checks apply only to a composition figure or the composition panel of a before and after.
+
+- Containment, not rows. A component sits inside what it runs on or is part of. A stack of full-width bands each holding a row of boxes, or a strip of arrows linking one box to the next, where the source has components running inside others, is flat: say which boxes belong inside which.
+- Infrastructure below, workloads above. The platform's own components sit inside the infrastructure they run on, and workloads sit above in their own container. The subject of the figure is placed where it runs, not on top by default.
+- Replacement in place. A part that swaps out a stock part occupies that part's slot. Drawing both side by side as peers, or the replacement in a separate band, is a defect.
+- Only the layers the point needs. A layer holding one box with no contrast, or a layer the communication sentence never mentions, goes.
+- No invented scope. Count every repeated container against the communication sentence: two clusters, regions or tenants where the sentence says one is a defect, and so is a box duplicated to balance the layout.
 
 ## Gate 3: hierarchy and text
 
