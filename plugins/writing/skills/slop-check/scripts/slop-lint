@@ -5,12 +5,15 @@ Usage: slop-lint [-q] [--strict | --gate] [--config FILE] [--disable CODES] [--l
 
 Directories are searched for *.md, *.markdown, *.txt and *.svg. Fenced code, inline code, HTML comments,
 front matter, link targets and text between <!-- slop-lint: off --> and <!-- slop-lint: on --> are skipped.
+STR-18 reads all the given files together: it treats each slide (text between --- lines) and each SVG as one unit
+and reports a "no X" or "without X" point that recurs in more than one unit.
 
 Levels: ERROR is almost always a defect. WARN asks a reader to look and either fix the text or keep it on purpose.
 Exit codes: 0 clean, 1 hits (any ERROR; with --strict any WARN too; with --gate only gate codes), 2 usage error.
 
 --config takes a JSON file: {"disable": ["CODE"], "gate": ["CODE"], "checks": [{"code": "X-01", "level": "WARN",
 "message": "...", "pattern": "regex", "scope": "prose|para|heading|raw|label", "ignore_case": false, "min_count": 1}]}.
+Scope raw matches the Markdown source of a list item or table row, so a check can see inline code.
 """
 
 import argparse
@@ -27,7 +30,7 @@ GATE_DEFAULT = {"PROV-01", "PROV-02", "PROV-03", "PROV-04", "PUNC-01", "PUNC-02"
 HANGUL = re.compile(r"[가-힣]")
 
 # Pattern checks. scope: prose (every prose line, headings and table cells included), para (paragraphs only, not
-# lists, tables or headings), heading (heading text only), raw (list item source with its Markdown), label (SVG text). min_count: report only when a file has at least this
+# lists, tables or headings), heading (heading text only), raw (list item or table row source with its Markdown), label (SVG text). min_count: report only when a file has at least this
 # many hits for the code.
 PATTERNS = [
     # Provenance: text pasted out of a chat window or a template.
@@ -104,7 +107,53 @@ COMPUTED = [
     ("STR-15", "WARN", "sentences of near-uniform length"),
     ("STR-16", "WARN", "same sentence opener or connective repeated"),
     ("STR-17", "WARN", "bold on more than two spans in one block"),
+    ("STR-18", "WARN", "same 'no X' point on several slides or figures"),
 ]
+
+# STR-18. Generated decks repeat a selling point, most often a thing the design avoids, on slide after slide.
+# Negations are the cheap, low-noise handle on that: positive phrases repeat legitimately (names, terms).
+NEG_EN = re.compile(r"\b(?:[Nn]o|[Ww]ithout|[Zz]ero)\s+([\w.-]+(?:\s+[\w.-]+){0,2})")
+NEG_KO = re.compile(r"([가-힣A-Za-z][\w가-힣.-]*?)(?:이|가|도|은|는)?\s?없(?:이|음|는|다|습니다)")
+NEG_IDIOM = {"one", "longer", "matter", "doubt", "way", "need", "less", "sooner", "x"}
+NEG_KO_IDIOM = {"필요", "거의", "상관", "문제", "어김", "틀림", "빠짐", "예외", "쉴", "할", "수", "수밖에"}
+NEG_SKIP = {"extra", "open", "inbound", "outbound", "more", "single", "new", "other", "custom", "additional",
+            "separate", "special", "manual", "local", "explicit", "dedicated", "the", "a", "an", "any"}
+
+
+def negations(text):
+    """Keys of the 'no X' points in a line of visible text: the first noun-like word after no, without or zero."""
+    keys = []
+    for m in NEG_EN.finditer(text):
+        ws = [w.lower().strip(".-") for w in m.group(1).split()]
+        if not ws or ws[0] in NEG_IDIOM:
+            continue
+        ws = [w for w in ws if w and w not in NEG_SKIP]
+        if ws:
+            w = ws[0]
+            keys.append(w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w)
+    keys.extend(m.group(1).lower() for m in NEG_KO.finditer(text) if len(m.group(1)) > 1 and m.group(1) not in NEG_KO_IDIOM)
+    return keys
+
+
+def slide_breaks(lines):
+    """Line numbers of --- slide separators outside front matter and fenced code."""
+    out, fence, start = [], None, 0
+    if lines and lines[0].strip() == "---":
+        for j in range(1, len(lines)):
+            if lines[j].strip() in ("---", "..."):
+                start = j + 1
+                break
+    for i in range(start, len(lines)):
+        s = lines[i].strip()
+        if fence:
+            fence = None if s.startswith(fence) else fence
+            continue
+        m = re.match(r"^(```+|~~~+)", s)
+        if m:
+            fence = m.group(1)
+        elif s == "---":
+            out.append(i + 1)
+    return out
 
 CONNECTIVES = re.compile(r"^(?:Additionally|Moreover|Furthermore|However|Also|In addition|As a result|Therefore|Thus|Finally|Importantly|Notably|Meanwhile|또한|따라서|그러므로|게다가|나아가|아울러|더불어|한편|특히|즉|결국|그래서|이처럼)\b")
 _ITEM = r"(?!(?:because|when|if|which|that|so|while|since|but|and|or|then|where)\b)[\w'-]+(?: [\w'-]+){0,3}"
@@ -296,15 +345,16 @@ def wrapped(block):
     return False
 
 
-def lint_md(path, content, checks, hits):
+def lint_md(path, content, checks, hits, negs=None):
     lines = content.split("\n")
+    breaks = slide_breaks(lines)
     prose_sents = []  # (lineno, sentence) from paragraphs only
     all_sents = []
     triads = []
     for kind, block in md_blocks(lines):
         for lineno, raw, text in block:
             for code, rx, scope, min_count in checks:
-                if scope == "raw" and kind == "item" and rx.search(raw):
+                if scope == "raw" and kind in ("item", "table") and rx.search(raw):
                     hits.append(Hit(code, path, lineno, raw.strip()))
                 elif scope == "prose" and rx.search(text):
                     # Counted checks report every match, so three on one line count as three.
@@ -314,6 +364,10 @@ def lint_md(path, content, checks, hits):
                     hits.append(Hit(code, path, lineno, raw.strip()))
                 elif scope == "heading" and kind == "heading" and rx.search(text):
                     hits.append(Hit(code, path, lineno, raw.strip()))
+            if negs is not None and breaks:
+                unit = (path, sum(1 for b in breaks if b < lineno))
+                for key in negations(strip_inline(re.sub(r"`([^`]*)`", r"\1", raw))):
+                    negs.append((key, unit, path, lineno))
         if kind in ("para", "item") and wrapped(block):
             hits.append(Hit("FMT-03", path, block[0][0], block[0][1].strip()))
         if kind in ("para", "item"):
@@ -381,8 +435,24 @@ def file_level(path, prose_sents, all_sents, triads, hits):
             prev, run, start = first, 1, lineno
 
 
-def lint_svg(path, content, checks, hits):
+def repeated_negations(negs):
+    """STR-18: a 'no X' key found in two or more slides, at least one of them a Markdown slide."""
+    by_key = {}
+    for key, unit, path, lineno in negs:
+        by_key.setdefault(key, []).append((unit, path, lineno))
+    out = []
+    for key, occ in by_key.items():
+        units = {u for u, _, _ in occ}
+        if len(units) >= 2 and any(not p.endswith(".svg") for _, p, _ in occ):
+            where = ", ".join("%s:%d" % (p, n) for _, p, n in occ)
+            out.append(Hit("STR-18", occ[0][1], occ[0][2], "no %s, in %d slides or figures: %s" % (key, len(units), where)))
+    return out
+
+
+def lint_svg(path, content, checks, hits, negs=None):
     for lineno, label in svg_labels(content):
+        if negs is not None:
+            negs.extend((key, (path, 0), path, lineno) for key in negations(label))
         for code, rx, scope, _ in checks:
             if scope in ("label", "prose") and rx.search(label):
                 if scope == "prose" and not code.startswith(("PROV", "PUNC")):
@@ -520,6 +590,7 @@ def main():
 
     files = collect(a.paths)
     hits = []
+    negs = [] if "STR-18" not in disabled else None
     unreadable = 0
     for f in files:
         try:
@@ -531,13 +602,14 @@ def main():
             continue
         file_hits = []
         if f.endswith(".svg"):
-            lint_svg(f, content, checks, file_hits)
+            lint_svg(f, content, checks, file_hits, negs)
         else:
-            lint_md(f, content, checks, file_hits)
+            lint_md(f, content, checks, file_hits, negs)
         counts = {}
         for h in file_hits:
             counts[h.code] = counts.get(h.code, 0) + 1
         hits.extend(h for h in file_hits if h.code not in disabled and counts[h.code] >= min_counts.get(h.code, 1))
+    hits.extend(repeated_negations(negs or []))
 
     by_code = {}
     for h in hits:

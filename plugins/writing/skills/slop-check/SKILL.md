@@ -30,7 +30,7 @@ An ERROR is almost always worth fixing. A WARN asks you to look: fix it, or keep
 
 Get a review from a reader with no stake in the draft.
 
-- **Claude Code**: run the `slop-grader` agent from this plugin with the file path, the language, and the reader and purpose if known. Do not pass the drafting conversation or what the text is meant to say.
+- **Claude Code**: run the `slop-grader` agent from this plugin with the file path (all files of one text together, such as a deck's slides and figures), the language, and the reader and purpose if known. Do not pass the drafting conversation or what the text is meant to say.
 - **Codex, agy or any other tool**: start a fresh subagent, or a one-shot run of another model, with `grader.md` from this skill's folder as its instructions and the same inputs. It needs read access to the draft and to the prose-rules files.
 
 The grader's first line is a verdict (`PASS`, `REVISE`, `BLOCK` for an honesty failure, `REJECT` for text that should not exist as written), followed by numbered defects with line, problem and fix.

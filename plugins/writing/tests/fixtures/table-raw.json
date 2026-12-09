@@ -1,0 +1,1 @@
+{"checks": [{"code": "X-02", "level": "WARN", "message": "command in a table cell", "pattern": "`[a-z][\\w.-]* [a-z-][^`]*`", "scope": "raw"}]}
