@@ -6,7 +6,8 @@ Usage: slop-lint [-q] [--strict | --gate] [--config FILE] [--disable CODES] [--l
 Directories are searched for *.md, *.markdown, *.txt and *.svg. Fenced code, inline code, HTML comments,
 front matter, link targets and text between <!-- slop-lint: off --> and <!-- slop-lint: on --> are skipped.
 STR-18 reads all the given files together: it treats each slide (text between --- lines) and each SVG as one unit
-and reports a "no X" or "without X" point that recurs in more than one unit.
+and reports a "no X" or "without X" point that recurs in more than one unit. When the run includes a deck (a file
+with --- slide breaks or marp: true front matter), a Markdown file without breaks counts as one slide.
 
 Levels: ERROR is almost always a defect. WARN asks a reader to look and either fix the text or keep it on purpose.
 Exit codes: 0 clean, 1 hits (any ERROR; with --strict any WARN too; with --gate only gate codes), 2 usage error.
@@ -348,6 +349,9 @@ def wrapped(block):
 def lint_md(path, content, checks, hits, negs=None):
     lines = content.split("\n")
     breaks = slide_breaks(lines)
+    deck = bool(breaks) or bool(re.match(r"---\s*\n(?:.*\n)*?marp:\s*true\s*\n", content))
+    if negs is not None and deck:
+        negs.append((None, None, path, 0, True))
     prose_sents = []  # (lineno, sentence) from paragraphs only
     all_sents = []
     triads = []
@@ -364,10 +368,10 @@ def lint_md(path, content, checks, hits, negs=None):
                     hits.append(Hit(code, path, lineno, raw.strip()))
                 elif scope == "heading" and kind == "heading" and rx.search(text):
                     hits.append(Hit(code, path, lineno, raw.strip()))
-            if negs is not None and breaks:
+            if negs is not None:
                 unit = (path, sum(1 for b in breaks if b < lineno))
                 for key in negations(strip_inline(re.sub(r"`([^`]*)`", r"\1", raw))):
-                    negs.append((key, unit, path, lineno))
+                    negs.append((key, unit, path, lineno, deck))
         if kind in ("para", "item") and wrapped(block):
             hits.append(Hit("FMT-03", path, block[0][0], block[0][1].strip()))
         if kind in ("para", "item"):
@@ -436,10 +440,15 @@ def file_level(path, prose_sents, all_sents, triads, hits):
 
 
 def repeated_negations(negs):
-    """STR-18: a 'no X' key found in two or more slides, at least one of them a Markdown slide."""
+    """STR-18: a 'no X' key found in two or more slides, at least one of them a Markdown slide. Only a run that
+    includes a deck counts, so ordinary documents never trigger it; within such a run every Markdown file takes part,
+    and one without --- breaks is a single slide."""
+    if not any(d for _, _, _, _, d in negs):
+        return []
     by_key = {}
-    for key, unit, path, lineno in negs:
-        by_key.setdefault(key, []).append((unit, path, lineno))
+    for key, unit, path, lineno, _deck in negs:
+        if key is not None:
+            by_key.setdefault(key, []).append((unit, path, lineno))
     out = []
     for key, occ in by_key.items():
         units = {u for u, _, _ in occ}
@@ -452,7 +461,7 @@ def repeated_negations(negs):
 def lint_svg(path, content, checks, hits, negs=None):
     for lineno, label in svg_labels(content):
         if negs is not None:
-            negs.extend((key, (path, 0), path, lineno) for key in negations(label))
+            negs.extend((key, (path, 0), path, lineno, False) for key in negations(label))
         for code, rx, scope, _ in checks:
             if scope in ("label", "prose") and rx.search(label):
                 if scope == "prose" and not code.startswith(("PROV", "PUNC")):
