@@ -63,6 +63,10 @@ printf '%s\n' "$out" | grep -q ' STR-18 ' || { echo "FAIL deck-repeat: expected 
 "$lint" -q "$fx/deck-once" | grep -q ' STR-18 ' && { echo "FAIL deck-once: unexpected STR-18"; fail=1; }
 # A section file holding one slide, with no --- line, still counts as a slide when the run is a deck.
 "$lint" -q "$fx/deck-single" | grep -q ' STR-18 ' || { echo "FAIL deck-single: expected STR-18"; fail=1; }
+# A horizontal rule in one doc does not turn the other docs into slides, and marp: true counts only inside the
+# front-matter block.
+"$lint" -q "$fx/docs-rule" | grep -q ' STR-18 ' && { echo "FAIL docs-rule: unexpected STR-18"; fail=1; }
+"$lint" -q "$fx/marp-late" | grep -q ' STR-18 ' && { echo "FAIL marp-late: unexpected STR-18"; fail=1; }
 # Without a deck in the run, plain documents never count.
 "$lint" -q "$fx/deck-single/01.md" "$fx/deck-single/02.md" | grep -q ' STR-18 ' && { echo "FAIL deck-single without front matter: unexpected STR-18"; fail=1; }
 
