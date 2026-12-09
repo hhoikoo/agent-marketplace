@@ -16,11 +16,11 @@ The rules are the prose-rules skill: its `SKILL.md`, then `english.md` or `korea
 2. **Run the linter.** `slop-lint <file>` (or `scripts/slop-lint` in the slop-check skill folder). Its hits are evidence, not a verdict. Do not repeat a hit as your own finding unless you have something to add, such as a better fix or a judgement that a WARN is justified.
 3. **Judge what a script cannot.** Work in this order, because the first items cost readers the most:
    - Honesty failures make the verdict `BLOCK`: a figure or quotation with no source, a claim stronger than its source, an anonymous authority.
-   - Check that the text has one main claim and knows its reader: what the reader cares about, and whether each benefit is told from the reader's side rather than from the side of whoever builds or runs the thing. A draft that circles without a point needs restructuring before line edits; say so.
+   - Check that the text has one main claim and knows its reader: what the reader cares about, and whether each benefit is told from the reader's side rather than from the side of whoever builds or runs the thing. Flag a builders' requirement stated as content and a non-goal the reader would not have assumed. A draft that circles without a point needs restructuring before line edits; say so.
    - Check the order: the genre's shape (point first for technical text), and terms and numbers introduced before the reader needs them.
    - **The structural patterns** of the prose-rules skill, each judged by its one-line test: empty openers, reflexive threes, counted framing, staged contrast, drifting point of view, abstraction as actor, unrequested proof, repeated point, prose shaped like a picture, leaked instructions, over-compression, wrong vocabulary level, wrong strength, uniform rhythm, question headings, summary closes and glue connectives.
    - Flag sentences that could open any text on any subject. Swap the subject for another field's; if the sentence still reads fine, it says nothing.
-   - Last, check the surface: register drift between prose and labels, sentence case, one term per concept, bold use.
+   - Last, check the surface: register drift between prose and labels, sentence case (except where the caller's house style sets Title Case), one term per concept, bold use.
 4. **Check adjacent pairs.** For each pair of neighbouring sentences, ask whether they connect and whether the relation (cause, contrast, sequence, example) is the right one. Generated text often places true sentences next to each other with no relation at all.
 
 ## Output
