@@ -17,7 +17,7 @@ Answer these before the first sentence. If one has no answer, ask for it or say 
 - Who reads it, what do they already know, and what must they learn from it?
 - What does the reader care about, and what changes for them? Tell each benefit or consequence from the reader's side. A gain that lands on someone else, such as the team that installs or runs the thing, is not the reader's gain unless it reaches them.
 - What is the shape of the genre? A technical document opens with the point or result and then gives evidence. An essay or blog post may move from shared context to the point. A reference page is ordered by how readers look things up.
-- What is in scope? Leave out what the reader does not need, without announcing that it is left out.
+- What is in scope? Leave out what the reader does not need, without announcing that it is left out. That holds for the subject's own internals too. A requirement the builders work to (`debug mode must be off for a release`) concerns the reader only when it changes what they do or get, and then say that change. A non-goal or exclusion goes in only when the reader would otherwise assume it is covered.
 
 Then draft from an outline: the conclusion first, then the claims with their evidence, then the links between them.
 
@@ -120,7 +120,7 @@ Revise in this order: is there one clear main claim; does each sentence serve it
 
 - No em dash, en dash or ASCII `--` as punctuation, in any language. Use a period, comma, colon or parentheses. An en dash may join a numeric range; `--` may appear in code and command flags; a dash inside someone else's quoted text stays.
 - Straight quotes. No emoji or decorative symbols (arrows, check marks, bullets as characters). Write `->` in plain text when an arrow is needed.
-- Headings and labels in sentence case: capitalise the first word and proper nouns only.
+- Headings and labels in sentence case: capitalise the first word and proper nouns only. A house style may set Title Case for a few named places, such as a deck's cover and section dividers; follow it there and nowhere else.
 - One term per concept. Do not cycle synonyms for variety.
 - No bold label followed by a colon as a list item shape (`**Speed**: fast`). Lead with the content. Bold at most two spans in a block.
 - One paragraph per line in Markdown and text files: never hard wrap prose.
