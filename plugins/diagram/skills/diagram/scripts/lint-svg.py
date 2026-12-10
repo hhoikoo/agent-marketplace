@@ -881,40 +881,46 @@ def check_inline_shift(report, root):
     dy is relative to the previous glyph, so text after a subscript with dy=4
     keeps sitting 4 units low until later dy values add up to zero. The dy of the
     text element itself, and of a tspan before any inline text, only places the
-    line, so they are not counted. A tspan with x or y starts a new line. After a
-    run that leaves the baseline shifted, the next run must bring the running sum
-    back to zero.
+    line, so they are not counted. A tspan with x or y starts a new line. A run
+    that follows a shifted run is flagged when it has no dy of its own (plain
+    text, or a tspan without dy) while the baseline is still shifted, or when it
+    is the last run of the line and still ends shifted. A run with its own dy
+    may move the baseline further, as a superscript after a subscript does.
     """
     for text in root.iter():
         if local(text.tag) != "text":
             continue
-        shift = {"px": 0.0, "em": 0.0}
+        runs = []  # (dy values or None, new line) for each run with content
         inline = bool(text.text and text.text.strip())
-        prev_open = False
-        flagged = False
-
-        def is_open():
-            return abs(shift["px"]) > 1e-6 or abs(shift["em"]) > 1e-6
-
+        if inline:
+            runs.append((None, False))
         for child in text:
             if local(child.tag) == "tspan":
-                if child.get("x") is not None or child.get("y") is not None:
-                    shift = {"px": 0.0, "em": 0.0}
-                    prev_open = False
+                newline = child.get("x") is not None or child.get("y") is not None
+                if newline:
                     inline = False
-                if inline:
-                    for value, unit in dy_values(child.get("dy")):
-                        shift[unit] += value
+                dys = dy_values(child.get("dy")) if (inline or newline) and child.get("dy") is not None and inline else None
                 if "".join(child.itertext()).strip():
-                    if prev_open and is_open():
-                        flagged = True
-                    prev_open = is_open()
+                    runs.append((dys if dys is not None else None, newline))
                     inline = True
             if child.tail and child.tail.strip():
-                if prev_open and is_open():
-                    flagged = True
-                prev_open = is_open()
+                runs.append((None, False))
                 inline = True
+        shift = {"px": 0.0, "em": 0.0}
+        prev_open = False
+        flagged = False
+        for i, (dys, newline) in enumerate(runs):
+            if newline:
+                shift = {"px": 0.0, "em": 0.0}
+                prev_open = False
+            for value, unit in dys or []:
+                shift[unit] += value
+            is_open = abs(shift["px"]) > 1e-6 or abs(shift["em"]) > 1e-6
+            if prev_open and is_open and not dys:
+                flagged = True
+            if prev_open and is_open and i == len(runs) - 1:
+                flagged = True
+            prev_open = is_open
         if flagged:
             report.fail("SUBSCRIPT_DY",
                         "text %r: a tspan shifts the baseline with dy and later text on the same line "

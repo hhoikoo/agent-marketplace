@@ -52,6 +52,7 @@ n="$(printf '%s\n' "${out}" | grep -c SUBSCRIPT_DY)"; check "only the figure's u
 "${lint}" --no-layout "${here}/sub-textdy.svg" >/dev/null 2>&1; check "dy on the text element or a leading tspan is not a shift" "$?" 0
 out="$("${lint}" --no-layout "${here}/sub-partial.svg" 2>&1)"; check "a partial undo of a shift fails" "$?" 1
 case "${out}" in *SUBSCRIPT_DY*) echo "ok   partial undo reports SUBSCRIPT_DY" ;; *) echo "FAIL partial undo does not report SUBSCRIPT_DY"; fail=1 ;; esac
+"${lint}" --no-layout "${here}/sub-super.svg" >/dev/null 2>&1; check "a subscript then a superscript that resets passes" "$?" 0
 "${lint}" --no-layout "${here}/sub-ok.svg" >/dev/null 2>&1; check "reset subscripts and new lines pass" "$?" 0
 
 if node -e "process.exit(0)" 2>/dev/null && "${lint}" "${sample}" >/dev/null 2>&1; then
