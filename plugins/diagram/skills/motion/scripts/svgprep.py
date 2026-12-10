@@ -332,15 +332,17 @@ def prepare(svg_path, theme: Theme, text_mode="paths"):
             dx, dy = -dx, -dy
         ln = math.hypot(dx, dy) or 1.0
         ux, uy = dx / ln, dy / ln
-        back = length * mk["refX"] / mk["vbw"]
-        bx, by = tip[0] - ux * back, tip[1] - uy * back
+        # The marker's tip lies (vbw - refX) viewBox units beyond the path end.
+        ahead = length * (mk["vbw"] - mk["refX"]) / mk["vbw"]
+        tip = (tip[0] + ux * ahead, tip[1] + uy * ahead)
+        bx, by = tip[0] - ux * length, tip[1] - uy * length
         nx, ny = -uy, ux
         pts = [(tip[0], tip[1]), (bx + nx * length / 2, by + ny * length / 2),
                (bx - nx * length / 2, by - ny * length / 2)]
         ET.SubElement(g, Q("polygon"), {
             "points": " ".join(f"{a:.3f},{b:.3f}" for a, b in pts),
             "fill": theme.fig(mk["fill"], "fill")})
-        el.set("d", _shorten(el.get("d"), length * 0.5, at_start))
+        el.set("d", _shorten(el.get("d"), max(0.0, length * 0.5 - ahead), at_start))
 
     def text_spec(el, inh, offset):
         """Runs of one <text>, grouped into chunks. A tspan with x or y starts

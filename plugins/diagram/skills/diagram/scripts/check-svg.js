@@ -289,6 +289,67 @@ const PROBE = function (cfg) {
     }
   }
 
+  // Arrow tips. A marker puts the tip (vbw - refX) / vbw x markerWidth stroke
+  // widths past the path end, along the last segment. That tip has to touch the
+  // border of the filled shape the arrow points at: more than 0.5 px inside it
+  // is a crossing, more than 2 px short of it is a gap.
+  const toRoot = (el, x, y) => {
+    const p = svg.createSVGPoint(); p.x = x; p.y = y;
+    const m = el.getCTM();
+    return m ? p.matrixTransform(m) : p;
+  };
+  const inFill = (c, x, y) => {
+    const m = c.el.getCTM();
+    const p = svg.createSVGPoint(); p.x = x; p.y = y;
+    try { return c.el.isPointInFill(m ? p.matrixTransform(m.inverse()) : p); }
+    catch (e) { return false; }
+  };
+  const targets = containers.filter(c => c.filled && typeof c.el.isPointInFill === 'function');
+  const MAX_GAP = 24;
+  const connector = (el) => (el.getAttribute('d') || el.tagName).slice(0, 44);
+  for (const el of svg.querySelectorAll('path,line,polyline')) {
+    if (typeof el.getTotalLength !== 'function') continue;
+    const cs = getComputedStyle(el);
+    const sw = parseFloat(cs.strokeWidth) || 0;
+    for (const side of ['End', 'Start']) {
+      const ref = cs['marker' + side];
+      const mm = ref && ref.match(/#([^")]+)/);
+      const mk = mm && svg.querySelector('marker[id="' + mm[1] + '"]');
+      if (!mk || sw <= 0 || mk.getAttribute('markerUnits') === 'userSpaceOnUse') continue;
+      const mw = parseFloat(mk.getAttribute('markerWidth') || '3');
+      const box = (mk.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
+      const vbw = box.length === 4 ? box[2] : mw;
+      const ahead = ((vbw - parseFloat(mk.getAttribute('refX') || '0')) / vbw) * mw * sw;
+      const len = el.getTotalLength();
+      const at = side === 'End' ? len : 0;
+      const near = side === 'End' ? Math.max(0, len - 0.5) : Math.min(len, 0.5);
+      const a = toRoot(el, el.getPointAtLength(at).x, el.getPointAtLength(at).y);
+      const b = toRoot(el, el.getPointAtLength(near).x, el.getPointAtLength(near).y);
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (d < 1e-6) continue;
+      const ux = (a.x - b.x) / d, uy = (a.y - b.y) / d;
+      const tx = a.x + ux * ahead, ty = a.y + uy * ahead;
+      // Shapes the arrow already sits inside are its source, not its target.
+      const target = targets.filter(c => !inFill(c, tx - ux * 6 * sw, ty - uy * 6 * sw));
+      const crossed = target.find(c => inFill(c, tx - ux * 0.5, ty - uy * 0.5));
+      if (crossed) {
+        findings.push({ level: 'error', code: 'TIP_CROSSES_BORDER', text: connector(el),
+          detail: `arrowhead tip lies more than 0.5 px inside a <${crossed.tag}>; end the path ${(1.5 * sw).toFixed(1)} short of the border so the tip touches it`,
+          box: `tip at ${tx.toFixed(1)},${ty.toFixed(1)}` });
+        continue;
+      }
+      let gap = null;
+      for (let s = 0.25; s <= MAX_GAP && gap === null; s += 0.25) {
+        if (target.some(c => inFill(c, tx + ux * s, ty + uy * s))) gap = s;
+      }
+      if (gap !== null && gap > 2) {
+        findings.push({ level: 'error', code: 'TIP_SHORT_OF_BORDER', text: connector(el),
+          detail: `arrowhead tip stops ${gap.toFixed(1)} px short of the shape it points at; extend the path so the tip touches the border`,
+          box: `tip at ${tx.toFixed(1)},${ty.toFixed(1)}` });
+      }
+    }
+  }
+
   // foreignObject: does the HTML content overflow the fixed-size box?
   for (const fo of fos) {
     const inner = fo.firstElementChild;

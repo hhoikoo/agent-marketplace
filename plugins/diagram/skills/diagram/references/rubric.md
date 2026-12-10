@@ -19,7 +19,7 @@ Any miss here blocks.
 
 - No text overlaps text, is painted over by a shape, sits on a line, overflows its box or is clipped.
 - Text is readable at the size the figure is shown.
-- Arrowhead tips touch the border of their targets and do not cross it. Nothing collides unintentionally.
+- Arrowhead tips touch the border of their targets and do not cross it. No stem shows beside an arrowhead's point: the path ends 1.5 stroke widths short of the border and the marker carries the tip the rest of the way. Nothing collides unintentionally.
 
 ## Gate 2: encoding
 
