@@ -197,7 +197,7 @@ const PROBE = function (cfg) {
     if (r.right > vbW + 0.5) over.push(`right by ${(r.right - vbW).toFixed(1)}`);
     if (r.bottom > vbH + 0.5) over.push(`bottom by ${(r.bottom - vbH).toFixed(1)}`);
     if (over.length) {
-      findings.push({ level: 'error', code: 'OUT_OF_VIEWBOX', text: desc(t),
+      findings.push({ level: 'error', code: 'OUT_OF_VIEWBOX', text: desc(t), stack: cs.fontFamily,
         detail: `escapes viewBox ${over.join(', ')}`,
         box: `x=${r.x} y=${r.y} w=${r.w} h=${r.h}` });
     }
@@ -219,7 +219,15 @@ const PROBE = function (cfg) {
         anchorOk = true;
       }
     } catch (e) { /* keep the centre as the anchor */ }
-    const inside = (c, px, py) => px >= c.r.x && px <= c.r.right && py >= c.r.y && py <= c.r.bottom;
+    // A circle or ellipse holds a point only inside its curve: its bounding box
+    // has empty corners, and a label beside the shape sits in one of them.
+    const inside = (c, px, py) => {
+      if (c.tag === 'circle' || c.tag === 'ellipse') {
+        const mx = c.r.x + c.r.w / 2, my = c.r.y + c.r.h / 2;
+        return ((px - mx) / (c.r.w / 2)) ** 2 + ((py - my) / (c.r.h / 2)) ** 2 <= 1;
+      }
+      return px >= c.r.x && px <= c.r.right && py >= c.r.y && py <= c.r.bottom;
+    };
     // Only shapes that could plausibly be a label's box count as containers.
     // Rules, tick bars and thin accent strips are narrower/shorter than the
     // text they sit beside and would otherwise produce constant false alarms.
@@ -246,7 +254,7 @@ const PROBE = function (cfg) {
       if (dt > 0) bad.push(`top ${dt.toFixed(1)}`);
       if (db > 0) bad.push(`bottom ${db.toFixed(1)}`);
       if (bad.length) {
-        findings.push({ level: 'error', code: 'TEXT_OVERFLOW', text: desc(t),
+        findings.push({ level: 'error', code: 'TEXT_OVERFLOW', text: desc(t), stack: cs.fontFamily,
           detail: `spills out of <${c.tag}> (${c.r.w}x${c.r.h} at ${c.r.x},${c.r.y}) past pad=${cfg.pad}: ${bad.join(', ')}`,
           box: `text w=${r.w} h=${r.h}` });
       }
@@ -449,6 +457,27 @@ const PROBE = function (cfg) {
       findings.push({ level: 'warn', code: 'FONT_FALLBACK', text: first,
         detail: `"${first}" has no face at weight ${missing.join(', ')}; `
           + `this machine renders it as "${resolvedTo}"` });
+    }
+  }
+
+  // Text measured in a fallback font says nothing about the font the page
+  // uses. A finding that depends on the width of text is then not an error:
+  // it is shown as a warning and the font warning says why.
+  const fellBack = new Set(fontReport.filter(f => !f.resolved).map(f => f.stack));
+  let demoted = 0;
+  for (const f of findings) {
+    if (f.stack && fellBack.has(f.stack) && f.level === 'error') {
+      f.level = 'warn';
+      f.detail = `not verified, the font fell back: ${f.detail}`;
+      demoted++;
+    }
+  }
+  if (demoted) {
+    for (const f of findings) {
+      if (f.code === 'FONT_FALLBACK') {
+        f.detail += `; ${demoted} text measure(s) are not verified and were reduced to warnings. `
+          + 'Pass --font-css with the project\'s @font-face rules (a theme.css has them) to measure the real font';
+      }
     }
   }
 
