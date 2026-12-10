@@ -3,8 +3,7 @@
 The dots never move: every basis vector ends on a lattice point, and each
 reduction step slides one tip along the other vector, so the viewer sees the
 same lattice described by shorter and shorter vectors. The last phase hides a
-lattice point under a small error, the picture behind lattice based
-post-quantum schemes.
+lattice point under a small error.
 
     render.sh --css theme.css --size 1120x592 --scene examples/lattice.py --name Lattice
 

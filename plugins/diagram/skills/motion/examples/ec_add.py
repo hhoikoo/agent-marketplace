@@ -13,7 +13,7 @@ dependent part is redrawn from it, so nothing stale is left on screen.
 """
 import numpy as np
 from manim import (
-    BOLD, DOWN, LEFT, RIGHT, UL, Line, Scene, ValueTracker, always_redraw,
+    BOLD, LEFT, RIGHT, UL, UP, Line, Scene, ValueTracker, always_redraw,
 )
 
 import house_style as hs
@@ -71,8 +71,9 @@ class ECAdd(Scene):
         # the right, so the free side of P is its left
         lP = S.label("P", 22, BOLD).next_to(pP, LEFT, buff=0.12)
         pQ = always_redraw(lambda: S.point(to(*Q())))
-        # below Q is clear of the curve and the line for every Q on the slide
-        lQ = always_redraw(lambda: S.label("Q", 22, BOLD).next_to(to(*Q()), DOWN, buff=0.14))
+        # the line runs up and to the left of Q and the curve runs below and
+        # beside it, so the space straight above Q is the free side
+        lQ = always_redraw(lambda: S.label("Q", 22, BOLD).next_to(to(*Q()), UP, buff=0.14))
         self.play(*S.fade_in(pP, lP, pQ, lQ))
         self.wait(0.3)
 

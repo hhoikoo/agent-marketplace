@@ -211,7 +211,19 @@ def _shorten(d, by, at_start):
         first = re.match(rf"M\s*({_NUM})[ ,]*({_NUM})\s*,?\s*([A-Za-z]?)", d)
         if not first or first.group(3) not in ("", "L", "H", "V", "l", "h", "v"):
             return d  # relative moveto or a curve start: leave it
-        return f"M{nx:.3f},{ny:.3f}" + d[first.end(2):]
+        rest = d[first.end(2):]
+        if first.group(3) in ("l", "h", "v"):
+            # a relative first segment would follow the moved start, so
+            # write its end point absolute and keep the remaining segments
+            seg = re.match(rf"\s*,?\s*([lhv])((?:\s*,?\s*{_NUM})*)", rest)
+            nums = re.findall(_NUM, seg.group(2))
+            take = 2 if seg.group(1) == "l" else 1
+            ex, ey = abs_points(d)[1]
+            tail = " ".join(nums[take:])
+            cmd = {"l": "L", "h": "H", "v": "V"}[seg.group(1)]
+            end = {"L": f"{ex:g},{ey:g}", "H": f"{ex:g}", "V": f"{ey:g}"}[cmd]
+            rest = f" {cmd}{end}" + (f" {seg.group(1)}{tail}" if tail else "") + rest[seg.end():]
+        return f"M{nx:.3f},{ny:.3f}" + rest
     last = re.search(r"([LHVlhv])([^A-Za-z]*)$", d)
     if not last:
         return d
