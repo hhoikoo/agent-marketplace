@@ -761,8 +761,10 @@ def check_provenance(report, data):
 
 
 def check_arrowheads(report, data):
-    """A round linecap is centred on the path endpoint, which is just behind
-    the arrowhead's tip, so the cap can protrude past the head as a visible nub. Round caps belong on open-ended lines only."""
+    """A round linecap bulges past the stem end by half the stroke width. Under
+    the house marker (refX 7.5) the head hides it, but under any other refX it
+    can poke past the tip as a visible nub, and the marker already finishes the
+    line. Round caps belong on open-ended lines only."""
     bad = []
     for element in data["elements"]:
         attrib = element.attrib
@@ -773,8 +775,9 @@ def check_arrowheads(report, data):
     if bad:
         report.fail("ARROW_CAP",
                     "%d marker-terminated path(s) also set stroke-linecap=\"round\"; "
-                    "the cap protrudes past the arrowhead tip. Drop the linecap on any "
-                    "path carrying a marker (keep stroke-linejoin=\"round\" for elbows)"
+                    "the cap bulges past the stem end and can poke past the tip under "
+                    "another refX. Drop the linecap on any path carrying a marker "
+                    "(keep stroke-linejoin=\"round\" for elbows)"
                     % len(bad))
 
 

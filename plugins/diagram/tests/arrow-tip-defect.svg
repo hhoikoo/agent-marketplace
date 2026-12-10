@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 244" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+<!-- A request crosses the edge, reaches the app, and the app reads a cache or the database. Colour marks the one component that holds a copy of the data. -->
+<rect width="1000" height="244" fill="#ffffff"/>
+<defs>
+<marker id="ah" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#3a414a"/></marker>
+</defs>
+<rect x="440" y="8" width="552" height="228" rx="6" fill="none" stroke="#3a414a" stroke-width="2" stroke-dasharray="6 4"/>
+<rect x="8" y="102" width="140" height="56" rx="28" fill="#ffffff" stroke="#000000" stroke-width="2"/>
+<rect x="236" y="102" width="140" height="56" rx="6" fill="#ffffff" stroke="#000000" stroke-width="2"/>
+<rect x="480" y="102" width="140" height="56" rx="6" fill="#ffffff" stroke="#000000" stroke-width="2"/>
+<rect x="700" y="36" width="140" height="56" rx="6" fill="#edf5ff" stroke="#1071e5" stroke-width="2"/>
+<rect x="700" y="168" width="140" height="56" rx="6" fill="#ffffff" stroke="#000000" stroke-width="2"/>
+<g fill="none" stroke="#3a414a" stroke-width="2" stroke-linejoin="round">
+<path d="M148,130 H236" marker-end="url(#ah)"/>
+<path d="M376,130 H470" marker-end="url(#ah)"/>
+<path d="M620,130 H658 Q664,130 664,124 V70 Q664,64 670,64 H697" marker-end="url(#ah)"/>
+<path d="M620,130 H658 Q664,130 664,136 V190 Q664,196 670,196 H697" marker-end="url(#ah)"/>
+</g>
+<g font-size="17.78" text-anchor="middle" fill="#000000">
+<text x="78" y="136" font-weight="700">client</text>
+<text x="306" y="136" font-weight="700">gateway</text>
+<text x="550" y="136" font-weight="700">app</text>
+<text x="770" y="70" font-weight="700" fill="#1071e5">cache</text>
+<text x="770" y="202" font-weight="700">database</text>
+</g>
+<text x="460" y="40" font-size="15.56" font-style="italic" fill="#6f7681">backend</text>
+</svg>

@@ -36,6 +36,10 @@ done
 if node -e "process.exit(0)" 2>/dev/null && "${lint}" "${sample}" >/dev/null 2>&1; then
   out="$("${lint}" "${defect}" 2>&1)"; check "defect fails layout check" "$?" 1
   case "${out}" in *TEXT_OVERFLOW*) echo "ok   defect reports TEXT_OVERFLOW" ;; *) echo "FAIL defect does not report TEXT_OVERFLOW"; fail=1 ;; esac
+  out="$("${lint}" "${here}/arrow-tip-defect.svg" 2>&1)"; check "misplaced arrow tips fail layout check" "$?" 1
+  for code in TIP_CROSSES_BORDER TIP_SHORT_OF_BORDER; do
+    case "${out}" in *"${code}"*) echo "ok   tip defect reports ${code}" ;; *) echo "FAIL tip defect does not report ${code}"; fail=1 ;; esac
+  done
 else
   echo "skip layout check (puppeteer or Chrome not available)"
 fi
