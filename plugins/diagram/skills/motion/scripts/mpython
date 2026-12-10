@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# mpython: run Python inside the Manim environment (uvx), with the motion
+# scripts importable. For the helpers: mpython frames.py sheet video.mp4 out.png
+set -euo pipefail
+# shellcheck source=env.sh disable=SC1091
+. "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/env.sh"
+if [ "$#" -gt 0 ] && [ -f "${MOTION_SCRIPTS}/$1" ] && [ ! -f "$1" ]; then
+  first="${MOTION_SCRIPTS}/$1"; shift; set -- "${first}" "$@"
+fi
+motion_preflight
+motion_python "$@"

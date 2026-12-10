@@ -3,8 +3,9 @@
 
 Parses the SVG with the standard library only (no browser, no dependencies) and
 checks it against the style tokens (tokens.default.json, or the file given with --tokens): type ladder, weight set, palette,
-hue budget, stroke set, corner register, text budget, canvas size, and the
-paint-order trap.
+hue budget, stroke set, corner register, text budget, canvas size, the
+paint-order trap, and step tags (data-at numbered 1, 2, 3 with no gaps, and no
+step styling in the figure's own <style>).
 
 Geometric questions that need real text layout (does this label fit its box?)
 belong to check-svg.js, not here.
@@ -796,6 +797,57 @@ def check_paint_order(report, data):
                 break
 
 
+# Step tags. A figure that builds up in steps tags each group with data-at="k"
+# (k = 1, 2, ...); the page or the motion scene decides how a step looks. The
+# page build scopes and renames a figure's own classes and ids in <style>, but
+# never rewrites data-at, so step styling inside the figure breaks on the page.
+STEP_CLASS = re.compile(r"^(?:s|step|at|frag|fragment)-?\d+$|^(?:shown|visible|hidden-step|current-step)$")
+STEP_SELECTOR = re.compile(r"\[\s*data-(?:at|step)\b|\.(?:s|step|at|frag|fragment)-?\d+\b|\.(?:shown|visible|current-step)\b")
+
+
+def check_steps(report, data):
+    tagged = [el for el in data["elements"] if el.get("data-at") is not None]
+    values, bad = set(), []
+    for el in tagged:
+        raw = el.get("data-at").strip()
+        if re.fullmatch(r"[1-9]\d*", raw):
+            values.add(int(raw))
+        else:
+            bad.append(raw)
+    if bad:
+        report.fail("STEP_ORDER", "data-at must be a whole number from 1; found %s"
+                    % ", ".join(repr(b) for b in sorted(set(bad))))
+    if values:
+        missing = sorted(set(range(1, max(values) + 1)) - values)
+        if missing:
+            report.fail("STEP_ORDER", "data-at steps skip %s; number steps 1, 2, 3 with no gaps"
+                        % ", ".join(str(m) for m in missing))
+        report.facts["steps"] = max(values)
+    unnamed = [local(el.tag) for el in tagged if not el.get("id")]
+    if unnamed:
+        report.warn("STEP_ID", "%d element(s) with data-at have no id; give each animatable "
+                    "part a stable id so scenes and page CSS can address it" % len(unnamed))
+
+    selectors = []
+    for el in data["elements"]:
+        if local(el.tag) != "style":
+            continue
+        css = re.sub(r"/\*.*?\*/", "", "".join(el.itertext()), flags=re.S)
+        for sel in re.findall(r"([^{}]+)\{", css):
+            sel = sel.split(";")[-1].strip()
+            if STEP_SELECTOR.search(sel):
+                selectors.append(sel)
+    if selectors:
+        report.fail("STEP_STYLE", "the figure's own <style> styles steps (%s); the page build "
+                    "renames those classes. Tag steps with data-at and leave their look to the "
+                    "page or the motion scene" % "; ".join(selectors[:3]))
+    classed = sorted({tok for el in data["elements"] for tok in (el.get("class") or "").split()
+                      if STEP_CLASS.match(tok)})
+    if classed:
+        report.warn("STEP_CLASS", "step-like class(es) %s; mark steps with data-at=\"k\" instead"
+                    % ", ".join(classed))
+
+
 def analyze(path, palette):
     report = Report(path)
     try:
@@ -823,6 +875,7 @@ def analyze(path, palette):
         check_provenance(report, data)
         check_arrowheads(report, data)
         check_paint_order(report, data)
+        check_steps(report, data)
     except Exception as error:
         report.fail("LINTER", "%s while linting %s; the file may use SVG syntax the linter "
                               "cannot read" % (error.__class__.__name__, path))
