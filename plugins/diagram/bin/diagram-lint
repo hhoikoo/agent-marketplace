@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # diagram-lint: run both SVG checks on one or more files.
-#   diagram-lint [--tokens tokens.json] [--font-css fonts.css] <file.svg> [more.svg ...]
+#   diagram-lint [--tokens tokens.json] [--canvas WIDTH] [--font-css fonts.css] <file.svg> [more.svg ...]
 # lint-svg.py checks the countable rules (palette, type, text budget, canvas).
 # check-svg.js measures real text layout in Chrome (overflow, overlap, clipping);
 # it needs puppeteer, so use --no-layout to run the static lint alone.
@@ -10,13 +10,14 @@ here="$(cd -- "$(dirname -- "$(realpath "${BASH_SOURCE[0]}")")" && pwd)"
 scripts="${here}/../skills/diagram/scripts"
 usage() {
   cat <<'USAGE'
-usage: diagram-lint [--tokens tokens.json] [--font-css fonts.css] [--no-layout] <file.svg> [more.svg ...]
+usage: diagram-lint [--tokens tokens.json] [--canvas WIDTH] [--font-css fonts.css] [--no-layout] <file.svg> [more.svg ...]
 
 Run both SVG checks on each file: lint-svg.py (palette, type, text budget, canvas)
 and check-svg.js (text overflow, overlap and clipping, measured in Chrome).
 
 options:
   --tokens FILE    design tokens JSON for the palette and type checks
+  --canvas WIDTH   viewBox width to accept, for example 1120 for a slide figure
   --font-css FILE  font CSS for the layout check
   --no-layout      run the static lint only (the layout check needs puppeteer)
   -h, --help       show this help and exit
@@ -24,13 +25,16 @@ options:
 exit codes: 0 clean, 1 a finding failed, 2 bad usage, 3 only the layout check could not run
 USAGE
 }
-tokens=() fontcss=() layout=1 files=()
+tokens=() canvas=() fontcss=() layout=1 files=()
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --tokens|--font-css)
       [ "$#" -ge 2 ] || { echo "diagram-lint: $1 needs a file argument" >&2; exit 2; }
       if [ "$1" = "--tokens" ]; then tokens=(--tokens "$2"); else fontcss=(--font-css "$2"); fi
       shift 2 ;;
+    --canvas)
+      [ "$#" -ge 2 ] || { echo "diagram-lint: --canvas needs a width" >&2; exit 2; }
+      canvas=(--canvas "$2"); shift 2 ;;
     --no-layout) layout=0; shift ;;
     -h|--help) usage; exit 0 ;;
     -*) echo "diagram-lint: unknown option $1" >&2; exit 2 ;;
@@ -39,7 +43,7 @@ while [ "$#" -gt 0 ]; do
 done
 [ "${#files[@]}" -gt 0 ] || { usage >&2; exit 2; }
 status=0
-python3 "${scripts}/lint-svg.py" ${tokens[@]+"${tokens[@]}"} "${files[@]}" || status=1
+python3 "${scripts}/lint-svg.py" ${tokens[@]+"${tokens[@]}"} ${canvas[@]+"${canvas[@]}"} "${files[@]}" || status=1
 if [ "${layout}" = 1 ]; then
   rc=0
   node "${scripts}/check-svg.js" ${fontcss[@]+"${fontcss[@]}"} "${files[@]}" || rc=$?

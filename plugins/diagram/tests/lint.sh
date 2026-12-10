@@ -41,6 +41,20 @@ for code in "STEP_ORDER       data-at steps skip 2" STEP_STYLE STEP_CLASS STEP_I
   case "${out}" in *"${code}"*) echo "ok   step defect reports ${code%% *}" ;; *) echo "FAIL step defect does not report ${code%% *}"; fail=1 ;; esac
 done
 
+out="$("${lint}" --no-layout "${here}/slide-canvas.svg" 2>&1)"; check "a 1120-wide slide figure fails the default canvas" "$?" 1
+case "${out}" in *CANVAS*) echo "ok   slide figure reports CANVAS" ;; *) echo "FAIL slide figure does not report CANVAS"; fail=1 ;; esac
+"${lint}" --no-layout --canvas 1120 "${here}/slide-canvas.svg" >/dev/null 2>&1; check "--canvas 1120 accepts a slide figure" "$?" 0
+out="$("${lint}" --no-layout --canvas 1120 "${sample}" 2>&1)"; check "--canvas 1120 rejects a 1000-wide figure" "$?" 1
+"${lint}" --canvas >/dev/null 2>&1; check "--canvas without a value is a usage error" "$?" 2
+out="$("${lint}" --no-layout "${here}/sub-defect.svg" 2>&1)"; check "a subscript whose dy is never reset fails" "$?" 1
+case "${out}" in *SUBSCRIPT_DY*) echo "ok   sub defect reports SUBSCRIPT_DY" ;; *) echo "FAIL sub defect does not report SUBSCRIPT_DY"; fail=1 ;; esac
+n="$(printf '%s\n' "${out}" | grep -c SUBSCRIPT_DY)"; check "only the figure's unreset subscript is reported" "${n}" 1
+"${lint}" --no-layout "${here}/sub-textdy.svg" >/dev/null 2>&1; check "dy on the text element or a leading tspan is not a shift" "$?" 0
+out="$("${lint}" --no-layout "${here}/sub-partial.svg" 2>&1)"; check "a partial undo of a shift fails" "$?" 1
+case "${out}" in *SUBSCRIPT_DY*) echo "ok   partial undo reports SUBSCRIPT_DY" ;; *) echo "FAIL partial undo does not report SUBSCRIPT_DY"; fail=1 ;; esac
+"${lint}" --no-layout "${here}/sub-super.svg" >/dev/null 2>&1; check "a subscript then a superscript that resets passes" "$?" 0
+"${lint}" --no-layout "${here}/sub-ok.svg" >/dev/null 2>&1; check "reset subscripts and new lines pass" "$?" 0
+
 if node -e "process.exit(0)" 2>/dev/null && "${lint}" "${sample}" >/dev/null 2>&1; then
   out="$("${lint}" "${defect}" 2>&1)"; check "defect fails layout check" "$?" 1
   case "${out}" in *TEXT_OVERFLOW*) echo "ok   defect reports TEXT_OVERFLOW" ;; *) echo "FAIL defect does not report TEXT_OVERFLOW"; fail=1 ;; esac
@@ -48,6 +62,10 @@ if node -e "process.exit(0)" 2>/dev/null && "${lint}" "${sample}" >/dev/null 2>&
   for code in TIP_CROSSES_BORDER TIP_SHORT_OF_BORDER; do
     case "${out}" in *"${code}"*) echo "ok   tip defect reports ${code}" ;; *) echo "FAIL tip defect does not report ${code}"; fail=1 ;; esac
   done
+  out="$("${lint}" "${here}/fallback-font.svg" 2>&1)"; check "a text that overflows under a fallback font is not an error" "$?" 0
+  case "${out}" in *"NoSuchFace"*"not verified"*|*"not verified"*"NoSuchFace"*) echo "ok   fallback says the text measures were not verified" ;; *) echo "FAIL fallback does not say the measures were not verified"; fail=1 ;; esac
+  case "${out}" in *"[ERROR] TEXT_OVERFLOW"*) echo "FAIL fallback still reports a TEXT_OVERFLOW error"; fail=1 ;; *) echo "ok   fallback reports no TEXT_OVERFLOW error" ;; esac
+  "${lint}" "${here}/circle-label.svg" >/dev/null 2>&1; check "a label next to a circle is not a container overflow" "$?" 0
 else
   echo "skip layout check (puppeteer or Chrome not available)"
 fi

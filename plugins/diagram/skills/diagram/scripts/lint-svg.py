@@ -11,7 +11,7 @@ Geometric questions that need real text layout (does this label fit its box?)
 belong to check-svg.js, not here.
 
 Usage:
-  python3 lint-svg.py [--tokens tokens.json] <file.svg> [more.svg ...]
+  python3 lint-svg.py [--tokens tokens.json] [--canvas WIDTH] <file.svg> [more.svg ...]
   python3 lint-svg.py --dir <folder>        # every *.svg under folder, recursive
   python3 lint-svg.py --json <file.svg>     # machine-readable
   python3 lint-svg.py --quiet --dir <dir>   # one summary line per file
@@ -861,6 +861,73 @@ STEP_CLASS = re.compile(r"^(?:s|step|at|frag|fragment)-?\d+$|^(?:shown|visible|h
 STEP_SELECTOR = re.compile(r"\[\s*data-(?:at|step)\b|\.(?:s|step|at|frag|fragment)-?\d+\b|\.(?:shown|visible|current-step)\b")
 
 
+def local(tag):
+    return tag.rsplit("}", 1)[-1]
+
+
+def dy_values(raw):
+    """The numbers of a dy attribute (one per glyph, or one for the run), as (value, unit)."""
+    out = []
+    for token in re.split(r"[\s,]+", (raw or "").strip()):
+        match = re.fullmatch(r"(-?\d*\.?\d+)(em|px)?", token)
+        if match:
+            out.append((float(match.group(1)), match.group(2) or "px"))
+    return out
+
+
+def check_inline_shift(report, root):
+    """A tspan that moves the baseline (subscript, superscript) must move it back.
+
+    dy is relative to the previous glyph, so text after a subscript with dy=4
+    keeps sitting 4 units low until later dy values add up to zero. The dy of the
+    text element itself, and of a tspan before any inline text, only places the
+    line, so they are not counted. A tspan with x or y starts a new line. A run
+    that follows a shifted run is flagged when it has no dy of its own (plain
+    text, or a tspan without dy) while the baseline is still shifted, or when it
+    is the last run of the line and still ends shifted. A run with its own dy
+    may move the baseline further, as a superscript after a subscript does.
+    """
+    for text in root.iter():
+        if local(text.tag) != "text":
+            continue
+        runs = []  # (dy values or None, new line) for each run with content
+        inline = bool(text.text and text.text.strip())
+        if inline:
+            runs.append((None, False))
+        for child in text:
+            if local(child.tag) == "tspan":
+                newline = child.get("x") is not None or child.get("y") is not None
+                if newline:
+                    inline = False
+                dys = dy_values(child.get("dy")) if (inline or newline) and child.get("dy") is not None and inline else None
+                if "".join(child.itertext()).strip():
+                    runs.append((dys if dys is not None else None, newline))
+                    inline = True
+            if child.tail and child.tail.strip():
+                runs.append((None, False))
+                inline = True
+        shift = {"px": 0.0, "em": 0.0}
+        prev_open = False
+        flagged = False
+        for i, (dys, newline) in enumerate(runs):
+            if newline:
+                shift = {"px": 0.0, "em": 0.0}
+                prev_open = False
+            for value, unit in dys or []:
+                shift[unit] += value
+            is_open = abs(shift["px"]) > 1e-6 or abs(shift["em"]) > 1e-6
+            if prev_open and is_open and not dys:
+                flagged = True
+            if prev_open and is_open and i == len(runs) - 1:
+                flagged = True
+            prev_open = is_open
+        if flagged:
+            report.fail("SUBSCRIPT_DY",
+                        "text %r: a tspan shifts the baseline with dy and later text on the same line "
+                        "still sits shifted; the dy values of the line must add up to zero"
+                        % "".join(text.itertext()).strip()[:40])
+
+
 def check_steps(report, data):
     tagged = [el for el in data["elements"] if el.get("data-at") is not None]
     values, bad = set(), []
@@ -933,6 +1000,7 @@ def analyze(path, palette):
         check_arrow_stems(report, data)
         check_paint_order(report, data)
         check_steps(report, data)
+        check_inline_shift(report, root)
     except Exception as error:
         report.fail("LINTER", "%s while linting %s; the file may use SVG syntax the linter "
                               "cannot read" % (error.__class__.__name__, path))
@@ -993,6 +1061,9 @@ def main():
     parser.add_argument("--dir", help="lint every *.svg under this folder, recursively")
     parser.add_argument("--json", action="store_true", help="machine-readable output")
     parser.add_argument("--quiet", action="store_true", help="one summary line per file")
+    parser.add_argument("--canvas", type=float, metavar="WIDTH",
+                        help="viewBox width to accept instead of the tokens' canvas.width, "
+                             "for example 1120 for a figure that fills a slide")
     parser.add_argument("--tokens", default=os.environ.get("DIAGRAM_TOKENS"),
                         help="JSON file of style tokens that override tokens.default.json "
                              "(also read from DIAGRAM_TOKENS)")
@@ -1006,6 +1077,9 @@ def main():
         load_tokens(args.tokens)
     except (OSError, ValueError, KeyError) as error:
         parser.error("cannot read tokens: %s" % error)
+    if args.canvas:
+        global CANVAS_WIDTH
+        CANVAS_WIDTH = args.canvas
     palette = dict(TOKEN_COLORS)
 
     reports = [analyze(path, palette) for path in files]
