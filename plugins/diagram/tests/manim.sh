@@ -15,5 +15,5 @@ out="$(mktemp -d)"
 log="${out}/log"
 "${scripts}/render.sh" "${args[@]}" --size 640x360 --scene "${here}/helpers_scene.py" --name T --out "${out}" >"${log}" 2>&1
 rc=$?
-grep -q "check redraw_fade ok" "${log}" && echo "ok   redraw_fade fades a redrawn object, fade_in raises" || { echo "FAIL redraw_fade (render rc ${rc})"; tail -5 "${log}"; exit 1; }
-grep -q "check clip_lines kept 8 of 12" "${log}" && echo "ok   clip_lines keeps 8 of 12 rotated lines" || { echo "FAIL clip_lines"; tail -5 "${log}"; exit 1; }
+if grep -q "check redraw_fade ok" "${log}"; then echo "ok   redraw_fade fades a redrawn object, fade_in raises"; else echo "FAIL redraw_fade (render rc ${rc})"; tail -5 "${log}"; exit 1; fi
+if grep -q "check clip_lines kept 8 of 12" "${log}"; then echo "ok   clip_lines keeps 8 of 12 rotated lines"; else echo "FAIL clip_lines"; tail -5 "${log}"; exit 1; fi
