@@ -13,7 +13,7 @@ dependent part is redrawn from it, so nothing stale is left on screen.
 """
 import numpy as np
 from manim import (
-    BOLD, DOWN, LEFT, RIGHT, UL, UP, UR, Line, Scene, ValueTracker, always_redraw,
+    BOLD, DOWN, LEFT, RIGHT, UL, Line, Scene, ValueTracker, always_redraw,
 )
 
 import house_style as hs
@@ -67,9 +67,12 @@ class ECAdd(Scene):
             return (x, -np.sqrt(f(x)))
 
         pP = S.point(to(*P))
-        lP = S.label("P", 22, BOLD).next_to(pP, UL, buff=0.06)
+        # the line leaves P up and to the left and the curve runs up and to
+        # the right, so the free side of P is its left
+        lP = S.label("P", 22, BOLD).next_to(pP, LEFT, buff=0.12)
         pQ = always_redraw(lambda: S.point(to(*Q())))
-        lQ = always_redraw(lambda: S.label("Q", 22, BOLD).next_to(to(*Q()), UR, buff=0.08))
+        # below Q is clear of the curve and the line for every Q on the slide
+        lQ = always_redraw(lambda: S.label("Q", 22, BOLD).next_to(to(*Q()), DOWN, buff=0.14))
         self.play(*S.fade_in(pP, lP, pQ, lQ))
         self.wait(0.3)
 
@@ -80,9 +83,12 @@ class ECAdd(Scene):
             return a - d * 0.9, b + d * 0.6
 
         line = Line(*line_pts(), stroke_width=2, color=S.fg)
-        lline = S.label("line through P and Q", 20).move_to(line.get_start() + np.array([1.3, 0.28, 0]))
+        # beyond the line's open end, clear of the axes and the curve, and
+        # tied to that end while Q moves
+        lline = S.label("line through P and Q", 20).next_to(line.get_start(), LEFT, buff=0.12)
         self.play(S.draw(line, run_time=0.9), *S.fade_in(lline))
         line.add_updater(lambda m: m.put_start_and_end_on(*line_pts()))
+        lline.add_updater(lambda m: m.next_to(line.get_start(), LEFT, buff=0.12))
         self.bring_to_front(pP, pQ)
 
         pR = always_redraw(lambda: S.point(to(*add(P, Q())[0])))
