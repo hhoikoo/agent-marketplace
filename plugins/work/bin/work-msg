@@ -2,6 +2,7 @@
 # work-msg: messages between Herdr terminals of the work plugin, with queued delivery.
 # Usage:
 #   work-msg report [--file <path>] -- <message>          worker to its master
+#   work-msg parent [--file <path>] -- <message>          a session to its parent: the terminal in its work.parent label, else hc's parent; exits 3 when it has none or the parent is not an agent
 #   work-msg send --to <target> -- <message>               one terminal
 #   work-msg broadcast --to <selector> -- <message>        every match except the caller
 #   work-msg workers [--project <p>] [--state <s>]         workers of a project, found by label; state is the live status once the worker reports one
@@ -10,6 +11,7 @@
 # A target is a terminal name, an address (t7, machine/t7) or a label selector key=value[,key=value]. send takes a selector only when it matches one terminal; broadcast takes any selector. The message always goes after --, so text that starts with dashes arrives as text; several words after -- are joined with spaces. --force and -f before the -- are refused and nothing is ever sent with hc's --force. Nothing is ever sent to the calling terminal: send and report refuse it, broadcast skips it.
 # report finds its master at the moment of sending: the newest terminal (by creation time) labelled work.role=master with the same work.project as the caller. The newest wins because after a handover the successor is created while the old master is still winding down, so the successor gets it.
 # Output: one line per target, <address> delivered, <address> queued <id> or <address> failed (<rc>). A report with no master at that moment prints master:<project> queued <id>.
+# A parent that is not live (it is being replaced) is waited for: the queue terminal reads the sender's work.parent label again every 2 seconds and on every change to the sender, because the successor's spawn moves that label to the successor.
 # Queued delivery: when hc send refuses because the target is blocked (hc exit 9) or still starting (hc exit 5, its output has not settled), or a report finds no master, work-msg starts one kept background terminal named wq-<id>, labelled work.role=queue, work.queue=<id>, work.queue.target, work.queue.from and work.queue.state=waiting, and returns. That terminal follows the target with hc events (no polling while the target is blocked), sends the message once the target is no longer blocked or starting, then sets work.queue.state=delivered and exits. If the target finishes or is removed it sets work.queue.state=failed with work.queue.reason and exits with 1. For a report it follows whichever terminal holds work.role=master for the project, so a successor receives it. The terminal has no parent, so it outlives the sender. hc emits no event when a starting terminal's output settles, so after a send refused as still starting the terminal also retries every 2 seconds until hc accepts (hc ends its startup window by itself, so this is short). A message delivered from the queue arrives wrapped as <work-msg queued from="<address> <name>" id="<id>">text</work-msg>, because the queue terminal is a plain process and hc only tags messages from agent terminals, so without the wrapper a queued message would look like input typed by the owner; treat it as a message from another session. Finished entries stay on the host until work-msg queue rm removes them, and work-msg queue ls shows delivered ones only with --all (waiting and failed ones are always shown, so a failure is not missed).
 # Exit (summary of a send, report or broadcast): 0 every target delivered; 1 at least one failed; 9 none failed but at least one queued; 2 usage error, --force, a send to the calling terminal, or a report from a terminal without work.project; 3 no terminal matches the target, or only the calling terminal matches a broadcast. queue rm exits 3 for an unknown id. Failure takes precedence over queued.
 # Control characters other than newline and tab are removed from every message, including the UTF-8 C1 controls U+0080 to U+009F and the path added by report --file. A queued message has & written as &amp; and < and > as &lt; and &gt; (in the text and the sender field), so it cannot close or fake the wrapper. Queue terminals (work.role=queue) are never targets, so a selector like work.project=<p> reaches workers only. A broadcast whose only match is the calling terminal exits 3 and says so; a report from a terminal without work.project exits 2, because without a project any master would match.
@@ -90,7 +92,20 @@ find_master() { # find_master <project>
 
 new_id() { LC_ALL=C tr -dc 'a-z0-9' </dev/urandom 2>/dev/null | head -c 6; }
 
-# enqueue <kind addr|master> <target> <label target text>: starts the waiting terminal, prints its id
+# The parent of a terminal: its work.parent label, which spawn moves to a successor, else the parent hc recorded at start. Prints the address and returns 0 when that terminal is a live agent (it reports a status); prints the address and returns 1 when it is not live; prints nothing and returns 2 when there is none or it is a live terminal that is not an agent, such as a shell.
+find_parent() { # find_parent <address>
+  local rec p st
+  rec=$(hc get "$1" --json 2>/dev/null) || return 2
+  p=$(jq -r '.labels["work.parent"] // .parent // empty' <<<"$rec")
+  [[ -n $p ]] || return 2
+  # Only an agent is a parent here: a shell would run the message as a command.
+  rec=$(hc get "$p" --json 2>/dev/null) || { echo "$p"; return 1; }
+  [[ $(jq -r '.state // empty' <<<"$rec") == live ]] || { echo "$p"; return 1; }
+  jq -e '.status != null' <<<"$rec" >/dev/null || return 2
+  echo "$p"
+}
+
+# enqueue <kind addr|master|parent> <target> <label target text>: starts the waiting terminal, prints its id
 enqueue() {
   local kind=$1 target=$2 id out rc
   id=$(new_id)
@@ -197,6 +212,36 @@ cmd_report() {
   summary_exit
 }
 
+cmd_parent() {
+  local file=""
+  while [[ $# -gt 0 ]]; do
+    case $1 in
+      --file) [[ $# -ge 2 ]] || die "--file needs a path"; file=$2; shift 2 ;;
+      --) break ;;
+      *) refuse_force "$1"; die "unexpected argument '$1'; the message goes after --" ;;
+    esac
+  done
+  take_message "$@"
+  [[ -z $file ]] || msg=$(printf '%s (details: %s)' "$msg" "$file" | strip_ctl)
+  [[ -n ${HC_TERMINAL_ID:-} ]] || die "parent must run inside a Herdr terminal (\$HC_TERMINAL_ID is not set)"
+  load_self
+  [[ -n $self_addr ]] || die "cannot read this terminal from hc" 1
+  local p rc id
+  p=$(find_parent "$self_addr")
+  rc=$?
+  [[ $rc -ne 2 ]] || die "this terminal has no parent" 3
+  if [[ $rc -ne 0 ]]; then # being replaced: wait for the label to name a live successor
+    if id=$(enqueue parent "$self_addr"); then
+      echo "parent:$p queued $id"; q_count=1
+    else
+      echo "parent:$p failed ($?)"; f_count=1
+    fi
+    summary_exit
+  fi
+  send_to "$p" parent "$self_addr"
+  summary_exit
+}
+
 cmd_workers() {
   local project="" state="" have_project=0
   while [[ $# -gt 0 ]]; do
@@ -277,7 +322,7 @@ cmd_queue() {
   esac
 }
 
-# The waiting terminal: _wait <id> <addr|master> <target> <from addr> <from name> -- <message>
+# The waiting terminal: _wait <id> <addr|master|parent> <target> <from addr> <from name> -- <message>
 cmd_wait() {
   local id=$1 kind=$2 target=$3 from=$4 fname=$5 text
   shift 5
@@ -295,7 +340,7 @@ cmd_wait() {
   body=${body//>/"$gt"}
   text="<work-msg queued from=\"$who\" id=\"$id\">$body</work-msg>"
   [[ -n ${HC_TERMINAL_ID:-} ]] || die "_wait runs inside a Herdr terminal"
-  local fifo_dir fifo ev_pid="" line kind_ev addr out rc rrc reason="" retry=0
+  local fifo_dir fifo ev_pid="" line kind_ev addr out rc rrc reason="" retry=0 t0
   fifo_dir=$(mktemp -d "${TMPDIR:-/tmp}/work-msg.XXXXXX") || exit 1
   fifo=$fifo_dir/ev
   mkfifo "$fifo" || exit 1
@@ -305,7 +350,8 @@ cmd_wait() {
     exit "$3"
   }
   local ev_args=()
-  if [[ $kind == addr ]]; then
+  if [[ $kind == addr || $kind == parent ]]; then
+    # For a parent the target is the sender: its label changes when a successor adopts it. A parent's own status is not followed, so a timer retries as well.
     ev_args=(--terminal "$target")
   else
     ev_args=(--label work.role=master)
@@ -319,8 +365,11 @@ cmd_wait() {
   # The first line is a snapshot, so a target that already left blocked is served at once and no change is missed between the check and the subscription.
   # After a send refused as still starting, wait for the next event but at most 2 seconds: hc emits no event when output settles.
   while :; do
+    [[ $kind == parent ]] && retry=1
+    t0=$SECONDS
     if [[ $retry -eq 1 ]]; then IFS= read -r -t 2 -u 3 line; rrc=$?; else IFS= read -r -u 3 line; rrc=$?; fi
-    if [[ $rrc -gt 128 ]]; then
+    # A timeout is above 128 in bash 4 and 1 in bash 3.2 (macOS); the end of the stream returns at once, a timeout after the 2 seconds.
+    if [[ $rrc -gt 128 ]] || [[ $rrc -ne 0 && $retry -eq 1 && $((SECONDS - t0)) -ge 1 ]]; then
       line=""; kind_ev=timer
     elif [[ $rrc -ne 0 ]]; then
       break
@@ -331,6 +380,13 @@ cmd_wait() {
     [[ $kind_ev == status:blocked ]] && continue
     if [[ $kind == addr ]]; then
       addr=$target
+    elif [[ $kind == parent ]]; then
+      addr=$(find_parent "$target")
+      case $? in
+        0) ;;
+        2) addr=""; echo "the sender $target is gone, has no parent, or its parent is not an agent"; finish failed no-parent 1 ;;
+        *) continue ;; # the parent is not live yet: wait for the label to move
+      esac
     else
       addr=$(find_master "$target")
       [[ -n $addr ]] || continue # no master right now: wait for the next label event
@@ -342,6 +398,7 @@ cmd_wait() {
       9) ;; # still blocked: the next status event wakes us
       5) retry=1 ;; # still starting: no event comes when its output settles, so retry on a timer as well
       3 | 11)
+        [[ $kind == parent ]] && continue # the parent ended between the check and the send: wait for its successor
         if [[ $kind == addr ]]; then
           if [[ $rc -eq 11 ]]; then reason="target-finished"; else reason="target-gone"; fi
           echo "target $addr ended: $out"
@@ -363,6 +420,7 @@ esac
 need_tools
 case $sub in
   report) cmd_report "$@" ;;
+  parent) cmd_parent "$@" ;;
   send | broadcast) cmd_send "$@" ;;
   workers) cmd_workers "$@" ;;
   queue) cmd_queue "$@" ;;
