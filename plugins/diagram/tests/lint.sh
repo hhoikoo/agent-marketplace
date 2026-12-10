@@ -23,6 +23,10 @@ out="$("${lint}" --no-layout "${defect}" 2>&1)"; check "defect fails static lint
 for code in PALETTE STROKE_WIDTH EFFECTS TERMINAL_PERIOD TEXT_BUDGET "double hyphen"; do
   case "${out}" in *"${code}"*) echo "ok   defect reports ${code}" ;; *) echo "FAIL defect does not report ${code}"; fail=1 ;; esac
 done
+out="$("${lint}" --no-layout "${here}/arrow-stem-defect.svg" 2>&1)"; check "stem reaching the tip fails static lint" "$?" 1
+case "${out}" in *ARROW_STEM*) echo "ok   stem defect reports ARROW_STEM" ;; *) echo "FAIL stem defect does not report ARROW_STEM"; fail=1 ;; esac
+out="$("${lint}" --no-layout "${sample}" 2>&1)"
+case "${out}" in *ARROW_STEM*) echo "FAIL sample reports ARROW_STEM"; fail=1 ;; *) echo "ok   sample reports no ARROW_STEM" ;; esac
 "${lint}" --no-layout "${here}/steps-ok.svg" >/dev/null 2>&1; check "stepped figure passes" "$?" 0
 out="$("${lint}" --no-layout "${here}/steps-defect.svg" 2>&1)"; check "step defects fail static lint" "$?" 1
 for code in "STEP_ORDER       data-at steps skip 2" STEP_STYLE STEP_CLASS STEP_ID; do

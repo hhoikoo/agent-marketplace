@@ -761,9 +761,8 @@ def check_provenance(report, data):
 
 
 def check_arrowheads(report, data):
-    """A round linecap is centred on the path endpoint, and refX=10 puts the
-    arrowhead's tip on that same point, so the cap protrudes past the tip as a
-    visible nub. Round caps belong on open-ended lines only."""
+    """A round linecap is centred on the path endpoint, which is just behind
+    the arrowhead's tip, so the cap can protrude past the head as a visible nub. Round caps belong on open-ended lines only."""
     bad = []
     for element in data["elements"]:
         attrib = element.attrib
@@ -777,6 +776,43 @@ def check_arrowheads(report, data):
                     "the cap protrudes past the arrowhead tip. Drop the linecap on any "
                     "path carrying a marker (keep stroke-linejoin=\"round\" for elbows)"
                     % len(bad))
+
+
+def check_arrow_stems(report, data):
+    """A stem of width w stays inside the head only where the head is at least
+    w wide. The head narrows to a point at its tip, so the path must end behind
+    the tip: the marker's tip has to lie at least one stroke width past the path
+    end. With markerWidth 6 on a 10 unit viewBox that means refX <= 8.3; the
+    house marker uses 7.5, so the stem stops 1.5 stroke widths short of the
+    tip."""
+    markers = {}
+    for element in data["elements"]:
+        if local(element.tag) != "marker":
+            continue
+        try:
+            width = float(element.get("markerWidth", 3))
+            box = (element.get("viewBox") or "").replace(",", " ").split()
+            vbw = float(box[2]) if len(box) == 4 else width
+            ahead = (vbw - float(element.get("refX", 0))) / vbw * width
+        except ValueError:
+            continue
+        if element.get("markerUnits") == "userSpaceOnUse":
+            continue
+        markers[element.get("id")] = ahead
+    used = set()
+    for element in data["elements"]:
+        for key in ("marker-end", "marker-start"):
+            value = element.get(key) or ""
+            if value.startswith("url(#") and value.endswith(")"):
+                used.add(value[5:-1])
+    bad = sorted(i for i in used if i in markers and markers[i] < 1.0 - 1e-6)
+    if bad:
+        report.fail("ARROW_STEM",
+                    "marker %s puts the arrowhead tip %.2g stroke widths past the path end; "
+                    "the stem then reaches the tip and shows beside the narrow point. "
+                    "Use refX=\"7.5\" (tip 1.5 stroke widths past the end) and end the path "
+                    "1.5 x stroke width short of the target border"
+                    % (", ".join(bad), min(markers[i] for i in bad)))
 
 
 def check_paint_order(report, data):
@@ -874,6 +910,7 @@ def analyze(path, palette):
         check_effects(report, data)
         check_provenance(report, data)
         check_arrowheads(report, data)
+        check_arrow_stems(report, data)
         check_paint_order(report, data)
         check_steps(report, data)
     except Exception as error:

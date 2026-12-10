@@ -76,7 +76,7 @@ section svg [fill="#0b62b0" i] { fill: var(--color-mark); }
 """)
 svg = Path(tempfile.mkdtemp()) / "group.svg"
 svg.write_text("""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 200">
-<defs><marker id="ah" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="6" markerHeight="6"
+<defs><marker id="ah" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="6" markerHeight="6"
  orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#141110"/></marker></defs>
 <g id="box" fill="#0b62b0" stroke="#141110" stroke-width="2"><rect x="20" y="40" width="160" height="60"/></g>
 <g fill="none" stroke="#141110" stroke-width="2"><path id="poly" d="M200,70 L300,70 300,150" marker-end="url(#ah)"/></g>
@@ -97,6 +97,8 @@ check("connector keeps its corner after the head", "300 70" in path.get("d"), pa
 head = next(root.iter(N + "polygon"))
 ys = sorted(float(p.split(",")[1]) for p in head.get("points").split())
 check("head sized by inherited stroke-width", abs((ys[-1] - ys[0]) - 12) < 0.01, head.get("points"))
+tip_pt = [float(v) for v in head.get("points").split()[0].split(",")]
+check("head tip lies 1.5 stroke widths past the path end", abs(tip_pt[0] - 300) < 0.01 and abs(tip_pt[1] - 153) < 0.01, head.get("points"))
 check("head colour mapped", head.get("fill") == "#eeeeee", head.attrib)
 lines = texts[0]["lines"]
 check("tspan with x and dy is its own line", [(ln["text"].strip(), ln["x"], ln["y"]) for ln in lines]

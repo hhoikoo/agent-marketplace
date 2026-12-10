@@ -31,9 +31,9 @@ The default look: flat, one ink, a blue-tinted neutral ramp, and colour spent on
 
 ## Connectors
 
-- One arrowhead everywhere: a filled triangle, `markerWidth` 6, `refX` 10. Define one marker per colour with an explicit fill, because `context-stroke` is not supported everywhere.
+- One arrowhead everywhere: a filled triangle, `markerWidth` 6, `refX` 7.5 (copy it from `shapes.svg`). Define one marker per colour with an explicit fill, because `context-stroke` is not supported everywhere.
 - Orthogonal routes with rounded elbows whose radius matches the box radius: `M650,325 H734 Q740,325 740,331 V419 Q740,425 746,425 H824` (radius 6 on `rx="6"` boxes). Curves are for leader lines only.
-- End a connector exactly on the target's border so the arrowhead tip touches it, and keep the last straight run at least 14 long so the head has room.
+- The marker puts the tip 1.5 stroke widths past the path end, so the stem stops inside the head and never shows beside the point. End the path 1.5 x stroke width short of the target's border: 3 short at width 2, 4.5 at width 3, 6 at width 4. The tip then touches the border. Keep the last straight run at least 14 long so the head has room.
 - Never set `stroke-linecap="round"` on a path with a marker; the cap pokes past the tip.
 - Line meaning: solid is real flow, dashed `6 4` is a logical link or a boundary, dotted is telemetry, `#dfe3e8` is the route not taken.
 

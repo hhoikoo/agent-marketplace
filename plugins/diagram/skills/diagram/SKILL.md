@@ -47,7 +47,7 @@ diagram-lint <file.svg>
 ${CLAUDE_SKILL_DIR}/scripts/render-svg.sh <file.svg> <out.png> 1400
 ```
 
-`diagram-lint` is the plugin's `bin` command (Claude Code puts it on PATH). Elsewhere run `${CLAUDE_SKILL_DIR}/../../bin/diagram-lint`, or call `scripts/lint-svg.py` and `node scripts/check-svg.js` directly. The static lint checks palette, type sizes, text budget, canvas, arrowhead caps, forbidden effects and step tags. The layout check measures real text in Chrome for overflow, occlusion and clipping, and needs puppeteer (or puppeteer-core with `CHROME` set); without it, run the lint with `--no-layout` and say the layout check did not run.
+`diagram-lint` is the plugin's `bin` command (Claude Code puts it on PATH). Elsewhere run `${CLAUDE_SKILL_DIR}/../../bin/diagram-lint`, or call `scripts/lint-svg.py` and `node scripts/check-svg.js` directly. The static lint checks palette, type sizes, text budget, canvas, arrowhead caps and stems, forbidden effects and step tags. The layout check measures real text in Chrome for overflow, occlusion and clipping, and needs puppeteer (or puppeteer-core with `CHROME` set); without it, run the lint with `--no-layout` and say the layout check did not run.
 
 Pass the caller's files through: `--tokens tokens.json` for the linter (keys not listed keep their defaults) and `--font-css fonts.css` for the layout check and the render, so the figure is measured in the fonts the page will use. Fix every error before grading.
 
