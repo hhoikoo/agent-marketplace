@@ -115,9 +115,14 @@ EN_DASH_NUMERIC = re.compile(r"\d\s*%s\s*\d" % EN_DASH)
 # is a product (q \u00b7 k, W\u00b7x, a\u00b7b\u00b7c); the minus sign U+2212 is not
 # banned at all. An operand is one Latin or Greek letter (with up to two
 # digits), a number, or a short parenthesised group, with primes, transpose
-# and sub or superscripts after it. A word or acronym is not: CPU \u00b7 GPU fails.
-_OPERAND = (r"(?:[A-Za-z\u0370-\u03ff]\d{0,2}|\d+(?:\.\d+)?|\([^()\s]{1,6}\))"
-            r"[\u2032\u1d40\u2070-\u209f\u00b2\u00b3\u00b9]*")
+# and sub or superscripts after it. Up to two letters are one operand when a
+# script mark follows them (QK\u1d40) or when a capital carries one lowercase
+# letter as its subscript (Wq). A bare acronym is not: CPU \u00b7 GPU fails.
+_MODS = r"\u2032\u1d40\u2070-\u209f\u00b2\u00b3\u00b9"
+_LET = r"[A-Za-z\u0370-\u03ff]"
+_OPERAND = (r"(?:" + _LET + r"\d{0,2}|\d+(?:\.\d+)?|\([^()\s]{1,6}\)"
+            r"|" + _LET + r"{1,2}(?=[" + _MODS + r"])|[A-Z\u0391-\u03a9][a-z])"
+            r"[" + _MODS + r"]*")
 MATH_DOT = re.compile(r"(?<![\w])" + _OPERAND + r"(?:\s*\u00b7\s*" + _OPERAND + r")+(?![\w])")
 EMOJI = re.compile(
     "["
