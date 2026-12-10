@@ -35,6 +35,7 @@ import manimpango
 
 from theme import Theme
 import svgprep
+from geometry import clip_segment
 
 logging.getLogger("fontTools").setLevel(logging.WARNING)
 
@@ -259,11 +260,55 @@ class HouseStyle:
         """Fades for marks and labels, at the theme's fade duration and easing.
         Returns a list to unpack into play(): self.play(*S.fade_in(a, b))."""
         from manim import LaggedStart
+        for m in mobs:
+            if m.get_updaters():
+                raise ValueError("fade_in on a redrawn object (always_redraw) crashes in Manim; use S.redraw_fade(factory)")
         rt = run_time or self.motion["fade"]
         anims = [FadeIn(m, rate_func=self.ease_fade) for m in mobs]
         if lag and len(anims) > 1:
             return [LaggedStart(*anims, lag_ratio=lag, run_time=rt * (1 + lag * (len(anims) - 1)))]
         return [FadeIn(m, rate_func=self.ease_fade, run_time=rt) for m in mobs]
+
+    def redraw_fade(self, factory, run_time=None):
+        """A redrawn object that fades in. factory() builds the object afresh each
+        frame (as always_redraw does); returns (mob, anim). Add mob to the scene
+        and play anim: m, a = S.redraw_fade(f); self.add(m); self.play(a).
+        FadeIn on an always_redraw group fails, because the group is rebuilt
+        under it. Each frame scales the fill and stroke opacity the factory gave
+        each part by the fade, so a part built at fill_opacity 0.2 ends at 0.2
+        and an outline stays an outline."""
+        from manim import ValueTracker, VMobject, always_redraw
+        t = ValueTracker(0)
+
+        def build():
+            mob = factory()
+            k = t.get_value()
+            for part in mob.get_family():
+                if isinstance(part, VMobject):
+                    part.set_fill(opacity=part.get_fill_opacity() * k, family=False)
+                    part.set_stroke(opacity=part.get_stroke_opacity() * k, family=False)
+            return mob
+
+        mob = always_redraw(build)
+        anim = t.animate(run_time=run_time or self.motion["fade"], rate_func=self.ease_fade).set_value(1)
+        return mob, anim
+
+    def clip_lines(self, lines, x_range, y_range, unit_px=100):
+        """Clip the straight lines of a group (a transformed grid) to the region
+        x_range by y_range, in plot units, so none runs past a frame or an axis.
+        Returns a new group with each surviving line's style; lines wholly
+        outside are dropped."""
+        from manim import Line, VGroup
+        u = unit_px * PX
+        box = (x_range[0] * u, y_range[0] * u, x_range[1] * u, y_range[1] * u)
+        out = VGroup()
+        for ln in lines:
+            c = clip_segment(ln.get_start()[:2], ln.get_end()[:2], box)
+            if c:
+                new = Line([*c[0], 0], [*c[1], 0])
+                new.match_style(ln)
+                out.add(new)
+        return out
 
     def fade_out(self, *mobs):
         return [FadeOut(m, rate_func=self.ease_fade, run_time=self.motion["fade"] * .6) for m in mobs]

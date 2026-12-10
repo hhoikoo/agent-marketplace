@@ -111,6 +111,19 @@ BANNED_PUNCTUATION = (
     ("\u30fb", "katakana middle dot"),
 )
 EN_DASH_NUMERIC = re.compile(r"\d\s*%s\s*\d" % EN_DASH)
+# The dash and dot rules are for prose. A middle dot between math operands
+# is a product (q \u00b7 k, W\u00b7x, a\u00b7b\u00b7c); the minus sign U+2212 is not
+# banned at all. An operand is one Latin or Greek letter (with up to two
+# digits), a number, or a short parenthesised group, with primes, transpose
+# and sub or superscripts after it. Up to two letters are one operand when a
+# script mark follows them (QK\u1d40) or when a capital carries one lowercase
+# letter as its subscript (Wq). A bare acronym is not: CPU \u00b7 GPU fails.
+_MODS = r"\u2032\u1d40\u2070-\u209f\u00b2\u00b3\u00b9"
+_LET = r"[A-Za-z\u0370-\u03ff]"
+_OPERAND = (r"(?:" + _LET + r"\d{0,2}|\d+(?:\.\d+)?|\([^()\s]{1,6}\)"
+            r"|" + _LET + r"{1,2}(?=[" + _MODS + r"])|[A-Z\u0391-\u03a9][a-z])"
+            r"[" + _MODS + r"]*")
+MATH_DOT = re.compile(r"(?<![\w])" + _OPERAND + r"(?:\s*\u00b7\s*" + _OPERAND + r")+(?![\w])")
 EMOJI = re.compile(
     "["
     "\U0001f000-\U0001faff"   # emoticons, pictographs, transport, symbols
@@ -633,8 +646,11 @@ def check_palette(report, data, palette, height):
     off = [c for c in colors if c not in palette]
     report.facts["off_palette"] = sorted(off)
     if off:
-        report.fail("PALETTE", "%d colour%s outside the token palette: %s"
-                    % (len(off), "" if len(off) == 1 else "s", ", ".join(sorted(off))))
+        hint = ""
+        if not os.environ.get("DIAGRAM_TOKENS") and "--tokens" not in sys.argv:
+            hint = "; the page's own palette needs --tokens <its diagram-tokens.json>"
+        report.fail("PALETTE", "%d colour%s outside the token palette: %s%s"
+                    % (len(off), "" if len(off) == 1 else "s", ", ".join(sorted(off)), hint))
 
     hues = sorted({h for h in (hue_name(c, palette) for c in colors) if h})
     report.facts["hues"] = hues
@@ -707,8 +723,9 @@ def check_text(report, data):
         if stripped.endswith(".") and not stripped.endswith("..."):
             report.fail("TERMINAL_PERIOD", "label ends in a period: %r" % node["text"])
 
+        prose = MATH_DOT.sub(" ", node["text"])
         for char, name in BANNED_PUNCTUATION:
-            if char in node["text"]:
+            if char in prose:
                 if char == EN_DASH and EN_DASH_NUMERIC.search(node["text"]):
                     continue
                 report.fail("PUNCTUATION", "%s in label: %r" % (name, node["text"]))
