@@ -111,10 +111,14 @@ BANNED_PUNCTUATION = (
     ("\u30fb", "katakana middle dot"),
 )
 EN_DASH_NUMERIC = re.compile(r"\d\s*%s\s*\d" % EN_DASH)
-# The dash and dot rules are for prose. A middle dot between two short math
-# operands is a product (q \u00b7 k, W\u00b7x); the minus sign U+2212 is not
-# banned at all.
-MATH_DOT = re.compile(r"(?<![\w])[\w.()\u2032\u1d40]{1,3}\s*\u00b7\s*[\w.()\u2032\u1d40]{1,3}(?![\w])")
+# The dash and dot rules are for prose. A middle dot between math operands
+# is a product (q \u00b7 k, W\u00b7x, a\u00b7b\u00b7c); the minus sign U+2212 is not
+# banned at all. An operand is one Latin or Greek letter (with up to two
+# digits), a number, or a short parenthesised group, with primes, transpose
+# and sub or superscripts after it. A word or acronym is not: CPU \u00b7 GPU fails.
+_OPERAND = (r"(?:[A-Za-z\u0370-\u03ff]\d{0,2}|\d+(?:\.\d+)?|\([^()\s]{1,6}\))"
+            r"[\u2032\u1d40\u2070-\u209f\u00b2\u00b3\u00b9]*")
+MATH_DOT = re.compile(r"(?<![\w])" + _OPERAND + r"(?:\s*\u00b7\s*" + _OPERAND + r")+(?![\w])")
 EMOJI = re.compile(
     "["
     "\U0001f000-\U0001faff"   # emoticons, pictographs, transport, symbols

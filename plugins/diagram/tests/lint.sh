@@ -22,6 +22,8 @@ out="$("${lint}" --no-layout "${defect}" 2>&1)"; check "defect fails static lint
 "${lint}" --no-layout "${here}/ok-marks.svg" >/dev/null 2>&1; check "check mark label passes" "$?" 0
 "${lint}" --no-layout "${here}/ok-math.svg" >/dev/null 2>&1; check "math labels (product dot, minus sign) pass" "$?" 0
 out="$("${lint}" --no-layout "${here}/prose-dot.svg" 2>&1)"; check "a middle dot between words still fails" "$?" 1
+out="$("${lint}" --no-layout "${here}/prose-dot-acronym.svg" 2>&1)"; check "a middle dot between acronyms fails" "$?" 1
+case "${out}" in *"CPU"*"API"*|*"middle dot"*) echo "ok   acronym dot reports middle dot" ;; *) echo "FAIL acronym dot does not report middle dot"; fail=1 ;; esac
 case "${out}" in *"middle dot"*) echo "ok   prose dot reports middle dot" ;; *) echo "FAIL prose dot does not report middle dot"; fail=1 ;; esac
 out="$("${lint}" --no-layout "${defect}" 2>&1)"
 for code in PALETTE STROKE_WIDTH EFFECTS TERMINAL_PERIOD TEXT_BUDGET "double hyphen"; do

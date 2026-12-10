@@ -274,10 +274,22 @@ class HouseStyle:
         frame (as always_redraw does); returns (mob, anim). Add mob to the scene
         and play anim: m, a = S.redraw_fade(f); self.add(m); self.play(a).
         FadeIn on an always_redraw group fails, because the group is rebuilt
-        under it; this fades through the opacity the factory result is given."""
-        from manim import ValueTracker, always_redraw
+        under it. Each frame scales the fill and stroke opacity the factory gave
+        each part by the fade, so a part built at fill_opacity 0.2 ends at 0.2
+        and an outline stays an outline."""
+        from manim import ValueTracker, VMobject, always_redraw
         t = ValueTracker(0)
-        mob = always_redraw(lambda: factory().set_opacity(t.get_value()))
+
+        def build():
+            mob = factory()
+            k = t.get_value()
+            for part in mob.get_family():
+                if isinstance(part, VMobject):
+                    part.set_fill(opacity=part.get_fill_opacity() * k, family=False)
+                    part.set_stroke(opacity=part.get_stroke_opacity() * k, family=False)
+            return mob
+
+        mob = always_redraw(build)
         anim = t.animate(run_time=run_time or self.motion["fade"], rate_func=self.ease_fade).set_value(1)
         return mob, anim
 
