@@ -197,7 +197,7 @@ const PROBE = function (cfg) {
     if (r.right > vbW + 0.5) over.push(`right by ${(r.right - vbW).toFixed(1)}`);
     if (r.bottom > vbH + 0.5) over.push(`bottom by ${(r.bottom - vbH).toFixed(1)}`);
     if (over.length) {
-      findings.push({ level: 'error', code: 'OUT_OF_VIEWBOX', text: desc(t), stack: cs.fontFamily,
+      findings.push({ level: 'error', code: 'OUT_OF_VIEWBOX', text: desc(t), stack: cs.fontFamily, weight: cs.fontWeight || '400',
         detail: `escapes viewBox ${over.join(', ')}`,
         box: `x=${r.x} y=${r.y} w=${r.w} h=${r.h}` });
     }
@@ -254,7 +254,7 @@ const PROBE = function (cfg) {
       if (dt > 0) bad.push(`top ${dt.toFixed(1)}`);
       if (db > 0) bad.push(`bottom ${db.toFixed(1)}`);
       if (bad.length) {
-        findings.push({ level: 'error', code: 'TEXT_OVERFLOW', text: desc(t), stack: cs.fontFamily,
+        findings.push({ level: 'error', code: 'TEXT_OVERFLOW', text: desc(t), stack: cs.fontFamily, weight: cs.fontWeight || '400',
           detail: `spills out of <${c.tag}> (${c.r.w}x${c.r.h} at ${c.r.x},${c.r.y}) past pad=${cfg.pad}: ${bad.join(', ')}`,
           box: `text w=${r.w} h=${r.h}` });
       }
@@ -452,7 +452,7 @@ const PROBE = function (cfg) {
     const ok = missing.length === 0;
     const fallbackWeight = missing[0] || used[0];
     const resolvedTo = fams.find(f => fontResolves(f, fallbackWeight)) || 'generic default';
-    fontReport.push({ stack, first, resolved: ok, resolvedTo, weights: used });
+    fontReport.push({ stack, first, resolved: ok, resolvedTo, weights: used, missing });
     if (!ok) {
       findings.push({ level: 'warn', code: 'FONT_FALLBACK', text: first,
         detail: `"${first}" has no face at weight ${missing.join(', ')}; `
@@ -463,10 +463,11 @@ const PROBE = function (cfg) {
   // Text measured in a fallback font says nothing about the font the page
   // uses. A finding that depends on the width of text is then not an error:
   // it is shown as a warning and the font warning says why.
-  const fellBack = new Set(fontReport.filter(f => !f.resolved).map(f => f.stack));
+  const fellBack = new Map(fontReport.filter(f => !f.resolved).map(f => [f.stack, new Set(f.missing)]));
   let demoted = 0;
   for (const f of findings) {
-    if (f.stack && fellBack.has(f.stack) && f.level === 'error') {
+    // only text set in a weight that fell back: a weight that resolved was measured in the real font
+    if (f.stack && fellBack.has(f.stack) && fellBack.get(f.stack).has(f.weight) && f.level === 'error') {
       f.level = 'warn';
       f.detail = `not verified, the font fell back: ${f.detail}`;
       demoted++;

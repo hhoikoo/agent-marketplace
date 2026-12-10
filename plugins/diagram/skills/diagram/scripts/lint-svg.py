@@ -879,39 +879,46 @@ def check_inline_shift(report, root):
     """A tspan that moves the baseline (subscript, superscript) must move it back.
 
     dy is relative to the previous glyph, so text after a subscript with dy=4
-    keeps sitting 4 units low until some later dy undoes it. Flag a text whose
-    inline content continues while the baseline is still shifted. A tspan with
-    x or y starts a new line and is judged on its own.
+    keeps sitting 4 units low until later dy values add up to zero. The dy of the
+    text element itself, and of a tspan before any inline text, only places the
+    line, so they are not counted. A tspan with x or y starts a new line. After a
+    run that leaves the baseline shifted, the next run must bring the running sum
+    back to zero.
     """
     for text in root.iter():
         if local(text.tag) != "text":
             continue
         shift = {"px": 0.0, "em": 0.0}
+        inline = bool(text.text and text.text.strip())
+        prev_open = False
         flagged = False
 
-        def apply(raw):
-            for value, unit in dy_values(raw):
-                shift[unit] += value
-
-        def open_shift():
+        def is_open():
             return abs(shift["px"]) > 1e-6 or abs(shift["em"]) > 1e-6
 
-        apply(text.get("dy"))
-        if text.text and text.text.strip() and open_shift():
-            flagged = True
         for child in text:
             if local(child.tag) == "tspan":
                 if child.get("x") is not None or child.get("y") is not None:
                     shift = {"px": 0.0, "em": 0.0}
-                apply(child.get("dy"))
-                if "".join(child.itertext()).strip() and open_shift() and child.get("dy") is None:
+                    prev_open = False
+                    inline = False
+                if inline:
+                    for value, unit in dy_values(child.get("dy")):
+                        shift[unit] += value
+                if "".join(child.itertext()).strip():
+                    if prev_open and is_open():
+                        flagged = True
+                    prev_open = is_open()
+                    inline = True
+            if child.tail and child.tail.strip():
+                if prev_open and is_open():
                     flagged = True
-            if child.tail and child.tail.strip() and open_shift():
-                flagged = True
+                prev_open = is_open()
+                inline = True
         if flagged:
             report.fail("SUBSCRIPT_DY",
                         "text %r: a tspan shifts the baseline with dy and later text on the same line "
-                        "still sits shifted; undo it with an opposite dy on the next tspan"
+                        "still sits shifted; the dy values of the line must add up to zero"
                         % "".join(text.itertext()).strip()[:40])
 
 
