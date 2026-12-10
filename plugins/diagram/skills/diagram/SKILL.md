@@ -28,6 +28,16 @@ Then settle these, in writing, before any markup:
 
 Lay the figure out as a table first (every element with x, y, width, height, multiples of 4), then emit markup from the table. Computing coordinates while writing markup is where models go wrong. Emit in paint order: background, defs, containers, boxes, connectors, text last. Write labels with the width formula in `style.md`, because SVG text does not wrap.
 
+## Steps
+
+When the figure builds up on a slide, or will be animated, mark what appears when. The page or the motion scene decides how a step looks; the figure only says which parts belong to it.
+
+- Wrap each part that appears at step k in `<g data-at="k">`. A shape and its label share one group. Number steps from 1 with no gaps; untagged parts show from the start.
+- Give every part that appears or moves its own `id`, named for what it is (`id="api"`, `id="req-flow"`), and keep ids stable across revisions and across the states of one figure. Scenes and page CSS find parts by id.
+- Never style steps inside the figure's own `<style>` (`.s1`, `.shown`, `[data-at]`): the page build renames a figure's classes, but leaves `data-at` alone.
+
+For motion beyond steps, such as a part moving between two states of the figure, use the motion skill (`/diagram:motion`, or `/motion` when installed with `npx skills`).
+
 ## Check
 
 Lint, then render and look at the image yourself:
@@ -37,7 +47,7 @@ diagram-lint <file.svg>
 ${CLAUDE_SKILL_DIR}/scripts/render-svg.sh <file.svg> <out.png> 1400
 ```
 
-`diagram-lint` is the plugin's `bin` command (Claude Code puts it on PATH). Elsewhere run `${CLAUDE_SKILL_DIR}/../../bin/diagram-lint`, or call `scripts/lint-svg.py` and `node scripts/check-svg.js` directly. The static lint checks palette, type sizes, text budget, canvas, arrowhead caps and forbidden effects. The layout check measures real text in Chrome for overflow, occlusion and clipping, and needs puppeteer (or puppeteer-core with `CHROME` set); without it, run the lint with `--no-layout` and say the layout check did not run.
+`diagram-lint` is the plugin's `bin` command (Claude Code puts it on PATH). Elsewhere run `${CLAUDE_SKILL_DIR}/../../bin/diagram-lint`, or call `scripts/lint-svg.py` and `node scripts/check-svg.js` directly. The static lint checks palette, type sizes, text budget, canvas, arrowhead caps, forbidden effects and step tags. The layout check measures real text in Chrome for overflow, occlusion and clipping, and needs puppeteer (or puppeteer-core with `CHROME` set); without it, run the lint with `--no-layout` and say the layout check did not run.
 
 Pass the caller's files through: `--tokens tokens.json` for the linter (keys not listed keep their defaults) and `--font-css fonts.css` for the layout check and the render, so the figure is measured in the fonts the page will use. Fix every error before grading.
 
