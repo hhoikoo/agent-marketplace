@@ -18,12 +18,20 @@
 #   --unit <u>          label work.unit
 #   --machine <m>       run on this Herdr machine; default: the machine this script runs on
 #   --tab-name <n>      name for the new tab (default: the session name)
-#   --away              put the new tab away (Herdr settled tab: its terminals keep running, it leaves the tab strip, Herdr brings it back when an agent in it needs the person); only when the Herdr app runs and the tab exists, never for a stalled start, ignored with --replace
+#   --away              put the new tab away (Herdr settled tab: its terminals keep running, it leaves the tab strip, Herdr brings it back when an agent in it needs the person); only when the Herdr app runs and the tab exists, never for a stalled start; the default for a child, so only needed to override --visible; with --replace the tab stays away when the replaced terminal's tab was away
+#   --visible           keep the new child's tab in the tab strip instead of putting it away
+#   --independent       start a session of its own: no parent, its tab stays visible
 #   --window-name, --session   accepted and ignored (tmux options)
 # For Claude the wait also answers two first-run dialogs: Esc for the autocompact notice (keeps the current setting) and "No, keep ..." for the offer to make auto mode the default (keeps the permission mode), so that a fresh host does not stall; both are recorded in Claude's own state file, which no settings key can pre-fill. The offer also appears when the first task ends, after this script has returned, so a detached watcher answers it then (SPAWN_WATCH).
 # For Codex the wait also answers its startup dialogs: "Trust and continue" for the folder-trust dialog (also stopped by SPAWN_TRUST_ACCEPT=0), Esc for hooks review and the update prompt (hooks are never trusted, the update never chosen), "Use existing model" for the model notice.
-# Workers (role worker) start with --keep and --outlive-parent. Without --replace the terminal is
-# also given a background tab in the master's space when the Herdr app is running.
+# Parents: a new session is the child of the terminal that runs this script, unless --independent
+# or --machine. Its parent is recorded both by hc (fixed at start) and in the label work.parent,
+# which can change later, and it starts put away. With --replace the successor gets the replaced
+# terminal's parent (its work.parent label, else hc's parent) when that one is live, and no parent
+# otherwise; the replaced terminal's live children get work.parent set to the successor (adopted).
+# Every session starts with --keep and --outlive-parent, so a parent's handover never ends its
+# children. Without --replace the terminal is also given a background tab in the spawning
+# terminal's space when the Herdr app is running.
 # Inherited by default: ORCH_ROLE and HANDOVER_PERCENT when set. A session on this machine also gets WORK_MSG, the absolute path of the plugin's work-msg command. The new session gets SPAWN_NAME,
 # SPAWN_MODEL and SPAWN_TEMPLATE, so its own successor inherits them.
 # Env:
@@ -31,7 +39,9 @@
 #   SPAWN_WATCH           seconds the detached Claude watcher waits for the end of the first task (default: 86400)
 #   SPAWN_TRUST_ACCEPT    0 stops at the folder-trust dialog instead of accepting it (default: 1)
 # Prints: target=<address> terminal=<address> session=<name> template=<name>
-#   and with --replace a second line, close: hc kill <replaced terminal>, for the caller to run as
+#   with --replace, when children were adopted, adopted: <address>... (and a warning on stderr for
+#   a child started without --outlive-parent, which still ends with the replaced terminal)
+#   and with --replace a last line, close: hc kill <replaced terminal>, for the caller to run as
 #   its very last step (the new session never touches the replaced terminal)
 set -euo pipefail
 
@@ -40,7 +50,7 @@ need() { [[ $1 -ge 2 ]] || usage; }
 die() { echo "$*" >&2; exit 1; }
 
 replace=0 old="" name="" model="" template=${SPAWN_TEMPLATE:-} cwd=""
-role="" project="" unit="" machine="" tabname="" away=0
+role="" project="" unit="" machine="" tabname="" away=0 visible=0 independent=0
 extra_env=()
 while [[ $# -gt 0 ]]; do
   case $1 in
@@ -56,7 +66,9 @@ while [[ $# -gt 0 ]]; do
     --unit) need $#; unit=$2; shift 2 ;;
     --machine) need $#; machine=$2; shift 2 ;;
     --tab-name) need $#; tabname=$2; shift 2 ;;
-    --away) away=1; shift ;;
+    --away) away=1 visible=0; shift ;;
+    --visible) visible=1 away=0; shift ;;
+    --independent) independent=1; shift ;;
     --window-name | --session | --pane) need $#; shift 2 ;;
     -h | --help) usage ;;
     -*) usage ;;
@@ -93,6 +105,23 @@ if [[ $replace -eq 1 ]]; then # the successor keeps the old terminal's identity 
   name=${name:-$(label_of work.name)} unit=${unit:-$(label_of work.unit)} role=${role:-$(label_of work.role)}
 fi
 name=${name:-${SPAWN_NAME:-}} role=${role:-${ORCH_ROLE:-}}
+
+# The parent: see the header. Only a live terminal can be a parent.
+parent=""
+if [[ $replace -eq 1 ]]; then
+  parent=$(label_of work.parent)
+  [[ -n $parent ]] || parent=$(jq -r '.parent // empty' <<<"$old_json")
+elif [[ $independent -eq 0 && -z $machine ]]; then
+  parent=${HC_TERMINAL_ID:-}
+fi
+if [[ -n $parent ]]; then
+  parent_json=$(hc get "$parent" --json 2>/dev/null || echo '{}')
+  if [[ $(jq -r '.state // empty' <<<"$parent_json") == live ]]; then parent=$(jq -r '.address' <<<"$parent_json"); else parent=""; fi
+fi
+# A child starts put away unless --visible; a successor stays in the replaced terminal's tab.
+# A spawn from a terminal is a child; one started from outside Herdr's terminals has no parent and stays visible.
+if [[ $replace -eq 0 && $independent -eq 0 && $visible -eq 0 && -n ${HC_TERMINAL_ID:-} ]]; then away=1; fi
+if [[ $independent -eq 1 && $visible -eq 0 ]]; then away=0; fi
 
 # Where the new session runs: --machine, else the machine this script runs on.
 [[ $machine == local ]] && machine=""
@@ -156,17 +185,28 @@ args+=(--label "work.template=$template" --label "work.state=starting")
 [[ -n $name ]] && args+=(--label "work.name=$name")
 [[ -n $project ]] && args+=(--label "work.project=$project")
 [[ -n $unit ]] && args+=(--label "work.unit=$unit")
+# The old terminal's tab in the app: a terminal the app adopted has no herdr.tab label, and a terminal joining a put-away tab brings it back, so the successor puts it away again.
+old_tab="" old_settled=false
+if [[ $replace -eq 1 ]] && command -v herdr-app >/dev/null 2>&1 && ls_json=$(herdr-app ls 2>/dev/null); then
+  read -r old_tab old_settled < <(jq -r --arg t "$old" '([.spaces[].tabs[] | select(any(.terminals[]; .terminal == $t))][0] // {}) | [(.id // "-"), (.settled // false)] | @tsv' <<<"$ls_json" 2>/dev/null) || true
+  [[ ${old_tab:--} != - ]] || old_tab=""
+fi
 if [[ $replace -eq 1 ]]; then
   # Same tab as the old terminal. work.role is left off: the successor claims it as its first step.
   for k in herdr.space herdr.tab; do
     v=$(label_of "$k")
+    [[ $k == herdr.tab && -z $v ]] && v=$old_tab
     [[ -n $v ]] && args+=(--label "$k=$v")
   done
-  args+=(--no-parent --outlive-parent)
 else
   [[ -n $role ]] && args+=(--label "work.role=$role")
-  [[ $role == worker ]] && args+=(--outlive-parent)
 fi
+if [[ -n $parent ]]; then
+  args+=(--parent "$parent" --label "work.parent=$parent")
+elif [[ $replace -eq 1 || $independent -eq 1 ]]; then
+  args+=(--no-parent)
+fi
+args+=(--outlive-parent)
 
 # The old terminal gives up its role label before the successor can claim it, so a lookup by label
 # never returns two masters. A failed start puts it back.
@@ -372,9 +412,34 @@ done
 
 hc label "$addr" "work.state=running" >/dev/null || true
 place_tab 1
+if [[ $replace -eq 1 && $old_settled == true ]]; then
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    new_tab=$(herdr-app ls 2>/dev/null | jq -r --arg t "$addr" '[.spaces[].tabs[] | select(any(.terminals[]; .terminal == $t)) | .id][0] // empty')
+    [[ -n $new_tab ]] && break
+    sleep 0.3
+  done
+  [[ -z $new_tab ]] || herdr-app 'do' tab.settle "$(jq -nc --arg t "$new_tab" '{id:$t}')" >/dev/null 2>&1 || true
+fi
 if [[ $is_codex -eq 0 ]]; then
   watch_late >/dev/null 2>&1 </dev/null &
 fi
 
 echo "target=$addr terminal=$addr session=${name:-} template=$template"
-if [[ $replace -eq 1 ]]; then echo "close: hc kill $old"; fi
+if [[ $replace -eq 1 ]]; then
+  # The replaced terminal's live children now belong to the successor. hc's own parent cannot change, so work.parent carries it; a child started without --outlive-parent still ends with the replaced terminal.
+  adopted=()
+  if [[ -z $machine ]]; then
+    for t in $(hc ls --json 2>/dev/null | jq -r '.terminals[].address'); do
+      [[ $t == "$addr" || $t == "$old" ]] && continue
+      tj=$(hc get "$t" --json 2>/dev/null) || continue
+      jq -e --arg o "$old" '.state == "live" and (.labels["work.role"] // "") != "queue" and ((.labels["work.parent"] // .parent // "") == $o)' <<<"$tj" >/dev/null || continue
+      hc label "$t" "work.parent=$addr" >/dev/null || continue
+      adopted+=("$t")
+      if jq -e --arg o "$old" '.parent == $o and .die_with_parent == true' <<<"$tj" >/dev/null; then
+        echo "warning: $t was started without --outlive-parent and ends when $old is closed" >&2
+      fi
+    done
+  fi
+  [[ ${#adopted[@]} -eq 0 ]] || echo "adopted: ${adopted[*]}"
+  echo "close: hc kill $old"
+fi

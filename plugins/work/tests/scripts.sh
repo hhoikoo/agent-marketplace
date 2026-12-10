@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests for the Herdr helper scripts of the work plugin: set-resume.sh (plain and wrapper templates), the SessionStart hook (top level, nested, outside
-# Herdr) and spawn-herdr.sh (names, quoting, remote kickoff, WORK_MSG, Codex and Claude startup dialogs). work-msg has its own tests in work-msg.sh.
+# Herdr) and spawn-herdr.sh (names, quoting, remote kickoff, WORK_MSG, put away by default, parents across a replace, Codex and Claude startup dialogs). work-msg has its own tests in work-msg.sh.
 # Needs a scratch Herdr core, set up as in backends.sh; it never touches the default one:
 #   export HC_SESSION=<scratch name> XDG_CONFIG_HOME=<short scratch dir>/config XDG_STATE_HOME=... XDG_DATA_HOME=... XDG_CACHE_HOME=...
 #   env -u TMUX -u TMUX_PANE hc server start      # also unset CLAUDE_* and HC_* first
@@ -144,7 +144,7 @@ cat >"$stub/hc" <<EOS
 case \$1 in
   file) shift; echo "file \$*" >"$tmp/remote-call"; cat >"$tmp/remote-copy"; [[ -z \${COPY_FAILS:-} ]]; exit \$? ;;
   run) printf '%s\0' "\$@" >"$tmp/run-args"; echo '{"address":"t99"}' ;;
-  get) echo '{"state":"live","status":{"state":"idle"},"labels":{"herdr.tab":"'\${STUB_TAB:-}'"}}' ;;
+  get) echo '{"address":"'\$2'","state":"live","status":{"state":"idle"},"labels":{"herdr.tab":"'\${STUB_TAB:-}'"}}' ;;
   label | keys) : ;;
   read) echo ;;
   *) exec "$real_hc" "\$@" ;;
@@ -173,11 +173,11 @@ case \$1 in
     [[ -z \${APP_DOWN:-} ]] || exit 1
     if [[ -e "$tmp/status-seen" ]]; then echo "{\\"space\\":\\"\${STUB_SPACE:-s1}\\",\\"tab\\":\\"\${STUB_FRONT:-t1}\\"}"; else touch "$tmp/status-seen"; echo '{"space":"s1","tab":"t1"}'; fi ;;
   do) echo "\$2 \$3" >>"$tmp/app-calls" ;;
-  ls) echo '{"spaces":[{"id":"s1","tabs":[{"id":"t1","active":true,"terminals":[]},{"id":"tab9","active":false,"terminals":[{"terminal":"t99"}]}]}]}' ;;
+  ls) echo '{"spaces":[{"id":"s1","tabs":[{"id":"t1","active":true,"terminals":[]},{"id":"tab9","active":false,"settled":'"\${STUB_SETTLED:-false}"',"terminals":[{"terminal":"t99"}]}]}]}' ;;
 esac
 EOS
 chmod +x "$stub/herdr-app"
-away() { local f=(); [[ $1 == none ]] || f=("$1"); shift; : >"$tmp/app-calls"; rm -f "$tmp/status-seen"; away_out=$(env "$@" PATH="$stub:$PATH" "$here/../skills/spawn/scripts/spawn-herdr.sh" ${f[@]+"${f[@]}"} --template st-dump --name tsa "$tmp/prompt.md" 2>&1); away_rc=$?; }
+away() { local f=(); [[ $1 == none ]] || read -ra f <<<"$1"; shift; : >"$tmp/app-calls"; rm -f "$tmp/status-seen"; away_out=$(env "$@" PATH="$stub:$PATH" "$here/../skills/spawn/scripts/spawn-herdr.sh" ${f[@]+"${f[@]}"} --template st-dump --name tsa "$tmp/prompt.md" 2>&1); away_rc=$?; }
 away --away STUB_TAB=tab9
 check "away: spawn with --away and the app present exits 0 and prints target=" bash -c "[[ $away_rc -eq 0 && '$away_out' == *target=* ]]"
 check "away: a started worker's tab is renamed and settled by its id" bash -c "grep -q 'tab.rename .*tab9' '$tmp/app-calls' && grep -qx 'tab.settle {\"id\":\"tab9\"}' '$tmp/app-calls'"
@@ -251,7 +251,66 @@ check "claude first-run dialogs: work.state is running and the first task arrive
 check "claude first-run dialogs: no wrong key was sent" bash -c "[[ ! -e '$tmp/wrongkey-claude' ]]"
 unset HC_TERMINAL_ID
 
-# The offer that comes after the first task: spawn has returned by then, and the detached watcher answers it.
+# The offer that comes after the first task: spawn has returned by then, and the detached watcher answers it.# A child (spawned from a terminal) is put away unless --visible; --independent has no parent and stays visible.
+ra="$tmp/run-args.txt"
+away none STUB_TAB=tab9 HC_TERMINAL_ID=tm1
+tr '\0' '\n' <"$tmp/run-args" >"$ra"
+check "child: spawned from a terminal, its tab is settled without --away" grep -qx 'tab.settle {"id":"tab9"}' "$tmp/app-calls"
+check "child: hc gets --parent, the work.parent label and --outlive-parent" bash -c "grep -qx -- --outlive-parent '$ra' && grep -qx work.parent=tm1 '$ra' && grep -A1 -x -- --parent '$ra' | grep -qx tm1"
+away --visible STUB_TAB=tab9 HC_TERMINAL_ID=tm1
+check "child --visible: the tab is not settled" bash -c "! grep -q tab.settle '$tmp/app-calls'"
+away --independent STUB_TAB=tab9 HC_TERMINAL_ID=tm1
+tr '\0' '\n' <"$tmp/run-args" >"$ra"
+check "independent: the tab is not settled" bash -c "! grep -q tab.settle '$tmp/app-calls'"
+check "independent: --no-parent and no work.parent label" bash -c "grep -qx -- --no-parent '$ra' && ! grep -q work.parent '$ra'"
+away "--replace --terminal t99" STUB_TAB=tab9 HC_TERMINAL_ID=tm1 STUB_SETTLED=true
+check "replace: the replaced terminal's tab was put away, so it is put away again" grep -qx 'tab.settle {"id":"tab9"}' "$tmp/app-calls"
+away "--replace --terminal t99" STUB_TAB=tab9 HC_TERMINAL_ID=tm1 STUB_SETTLED=false
+check "replace: a visible tab stays visible" bash -c "! grep -q tab.settle '$tmp/app-calls'"
+away "--independent --away" STUB_TAB=tab9 HC_TERMINAL_ID=tm1
+check "independent --away: still visible (an independent session is the owner's)" bash -c "! grep -q tab.settle '$tmp/app-calls'"
+
+# ---- parents across a replace (real core) -----------------------------------------------------
+pid_of() { sed -n 's/^target=\([^ ]*\) .*/\1/p' <<<"$1"; }
+hcparent() { hc get "$1" --json | jq -r '.parent // ""'; }
+pp=$(mk tsp-parent -- sleep 600)
+export HC_TERMINAL_ID=$pp
+out=$("$spawn" --template st-dump --name tsp-child --env "OUTFILE=$tmp/p.out" --env X=1 "$tmp/prompt.md" 2>&1)
+pc=$(pid_of "$out"); [[ -n $pc ]] && echo "$pc" >>"$made"
+check "child: hc records the spawning terminal as parent" eq "$(hcparent "$pc")" "$pp"
+check "child: work.parent names the spawning terminal" eq "$(label "$pc" work.parent)" "$pp"
+check "child: it outlives its parent" bash -c "hc get $pc --json | jq -e '.die_with_parent == false'"
+# Grandchildren: one known to hc only, one known by label only, and one that dies with its parent.
+g1=$(hc run --bg --keep --parent "$pc" --outlive-parent --name tsp-g1 -- sleep 600 | jq -r .address); echo "$g1" >>"$made"
+g2=$(hc run --bg --keep --no-parent --name tsp-g2 --label "work.parent=$pc" -- sleep 600 | jq -r .address); echo "$g2" >>"$made"
+g3=$(hc run --bg --keep --parent "$pc" --name tsp-g3 -- sleep 600 | jq -r .address); echo "$g3" >>"$made"
+hc label "$pc" work.name=renamed-child >/dev/null
+# The parent replaces its child, as it does when the child sends it a handover prompt.
+out=$("$spawn" --replace --terminal "$pc" --template st-dump --env "OUTFILE=$tmp/p2.out" --env X=1 "$tmp/prompt.md" 2>"$tmp/replace.err")
+pc2=$(pid_of "$out"); [[ -n $pc2 ]] && echo "$pc2" >>"$made"
+check "replace by the parent: the successor's hc parent is the old one's parent" eq "$(hcparent "$pc2")" "$pp"
+check "replace by the parent: the successor's work.parent is the old one's parent" eq "$(label "$pc2" work.parent)" "$pp"
+check "replace: the successor keeps a name given after launch (work.name)" eq "$(label "$pc2" work.name)" renamed-child
+check "replace: children known by hc or by label are adopted" bash -c "for g in $g1 $g2 $g3; do [[ \$(hc get \$g --json | jq -r '.labels[\"work.parent\"]') == $pc2 ]] || exit 1; done"
+check "replace: an adopted line lists them, then the close line" bash -c "grep -q '^adopted: ' <<<'$out' && for g in $g1 $g2 $g3; do grep '^adopted: ' <<<'$out' | grep -qw \$g || exit 1; done && [[ \$(tail -n1 <<<'$out') == 'close: hc kill $pc' ]]"
+check "replace: a child that dies with the replaced terminal is warned about" grep -q "warning: $g3 was started without --outlive-parent" "$tmp/replace.err"
+hc kill "$pc" >/dev/null 2>&1
+sleep 1
+check "replace: after the close, children started with --outlive-parent keep running" bash -c "[[ \$(hc get $g1 --json | jq -r .state) == live && \$(hc get $g2 --json | jq -r .state) == live ]]"
+# A parent renames its child without a restart; the label is what the agents list and a successor read.
+"$skills/spawn/scripts/label-self.sh" --terminal "$pc2" renamed-again >/dev/null 2>&1
+check "label-self --terminal: renames another session's work.name" eq "$(label "$pc2" work.name)" renamed-again
+# A top-level session replacing itself gets no parent; neither does one whose parent is gone.
+tt=$(hc run --bg --keep --no-parent --name tsp-top -- sleep 600 | jq -r .address); echo "$tt" >>"$made"
+out=$(HC_TERMINAL_ID=$tt "$spawn" --replace --template st-dump --env "OUTFILE=$tmp/p3.out" --env X=1 "$tmp/prompt.md" 2>&1)
+t2=$(pid_of "$out"); [[ -n $t2 ]] && echo "$t2" >>"$made"
+check "replace, top level: the successor has no parent" bash -c "[[ -z \$(hc get $t2 --json | jq -r '.parent // empty') && -z \$(hc get $t2 --json | jq -r '.labels[\"work.parent\"] // empty') ]]"
+orph=$(hc run --bg --keep --no-parent --name tsp-orph --label work.parent=t-gone -- sleep 600 | jq -r .address); echo "$orph" >>"$made"
+out=$(HC_TERMINAL_ID=$orph "$spawn" --replace --template st-dump --env "OUTFILE=$tmp/p4.out" --env X=1 "$tmp/prompt.md" 2>&1)
+o2=$(pid_of "$out"); [[ -n $o2 ]] && echo "$o2" >>"$made"
+check "replace, parent gone: the successor has no parent" bash -c "[[ -n '$o2' && -z \$(hc get $o2 --json | jq -r '.parent // empty') ]]"
+unset HC_TERMINAL_ID
+
 template st-claude-late "env FAKE_LATE=1 WRONGKEY_FILE=$tmp/wrongkey-late $here/fake-claude.sh"
 export HC_TERMINAL_ID=$mm
 out=$(SPAWN_SETTLE=40 "$spawn" --template st-claude-late --name tcl --role worker --project tsx "$tmp/prompt.md" 2>&1)

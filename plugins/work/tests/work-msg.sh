@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests for plugins/work/bin/work-msg: delivery, queued delivery while the target is blocked, the queue surviving its sender, a target that ends while queued, a master replaced while a report is queued, a target or successor master that is still starting (hc exit 5), broadcast with mixed targets, label and name targets, refused --force, the caller excluded, dashes in messages, queue ls and queue rm, workers.
+# Tests for plugins/work/bin/work-msg: delivery, queued delivery while the target is blocked, the queue surviving its sender, a target that ends while queued, a master replaced while a report is queued, a target or successor master that is still starting (hc exit 5), broadcast with mixed targets, label and name targets, refused --force, the caller excluded, parent (by label or hc, none, queued across a replace), dashes in messages, queue ls and queue rm, workers.
 # Needs a scratch Herdr core, set up as in backends.sh; it never touches the default one:
 #   export HC_SESSION=<scratch name> XDG_CONFIG_HOME=<short scratch dir>/config XDG_STATE_HOME=... XDG_DATA_HOME=... XDG_CACHE_HOME=...
 #   env -u TMUX -u TMUX_PANE hc server start      # also unset CLAUDE_* and HC_* first
@@ -392,6 +392,44 @@ check "workers: a stalled label is kept next to the live status" bash -c "[[ \$(
 check "workers: a running label without a reported status stays running" bash -c "[[ \$('$wm' workers --project tws | grep '^$wn' | cut -f4,5) == \$(printf 'running\tnone') ]]"
 check "workers --state done: filters on the shown state" bash -c "[[ \$('$wm' workers --project tws --state done | cut -f1) == $wd ]]"
 check "workers --state running: no longer lists the worker that is done" bash -c "[[ \$('$wm' workers --project tws --state running | cut -f1) == $wn ]]"
+
+# ---- parent: to the work.parent label, else hc's parent; queued while a parent is replaced -----
+pa=$(mk twm-pa -- "$fake" task)
+pk=$(hc run --bg --keep --parent "$pa" --outlive-parent --name twm-pk -- sleep 600 | jq -r .address); echo "$pk" >>"$made"
+sleep 1.5
+out=$(HC_TERMINAL_ID=$pk "$wm" parent --file /tmp/x.md -- handover prompt ready 2>&1)
+rc=$?
+check "parent: hc's parent gets it, exit 0" bash -c "[[ $rc -eq 0 && '$out' == '$pa delivered' ]]"
+until_true 8 got "$pa" 'got: handover prompt ready (details: /tmp/x.md)'
+check "parent: the message carries the file path" got "$pa" 'got: handover prompt ready (details: /tmp/x.md)'
+pb=$(mk twm-pb -- "$fake" task)
+sleep 1.5
+hc label "$pk" "work.parent=$pb" >/dev/null
+out=$(HC_TERMINAL_ID=$pk "$wm" parent -- to the label 2>&1)
+check "parent: the work.parent label wins over hc's parent" eq "$out" "$pb delivered"
+lone=$(mk twm-lone -- sleep 600)
+out=$(HC_TERMINAL_ID=$lone "$wm" parent -- nobody 2>&1)
+rc=$?
+check "parent: a terminal without a parent exits 3" eq "$rc" 3
+shp=$(mk twm-shellp -- sleep 600)
+shk=$(hc run --bg --keep --parent "$shp" --outlive-parent --name twm-shk -- sleep 600 | jq -r .address); echo "$shk" >>"$made"
+out=$(PATH=$stub:$PATH HC_TERMINAL_ID=$shk "$wm" parent -- never typed into a shell 2>&1)
+rc=$?
+check "parent: a parent that is not an agent (a shell) exits 3 and is sent nothing" bash -c "[[ $rc -eq 3 ]] && ! grep -q 'never typed' '$tmp/sends.log' 2>/dev/null"
+# The parent is being replaced: its terminal has ended, so the message waits until the label names a live successor.
+kill_rm "$pb"
+out=$(HC_TERMINAL_ID=$pk "$wm" parent -- during the handover 2>&1)
+rc=$?
+qid=$(sed -n "s/^parent:$pb queued \([a-z0-9]*\)$/\1/p" <<<"$out")
+check "parent gone: queued, exit 9" bash -c "[[ $rc -eq 9 && -n '$qid' ]]"
+sleep 2.5
+check "parent gone: still waiting after a timer round" eq "$(label "wq-$qid" work.queue.state)" waiting
+pc=$(mk twm-pc -- "$fake" task)
+sleep 1.5
+hc label "$pk" "work.parent=$pc" >/dev/null
+until_true 20 bash -c "[[ \$(label wq-$qid work.queue.state) == delivered ]]"
+check "parent gone: delivered to the successor named by the moved label" bash -c "[[ \$(label wq-$qid work.queue.state) == delivered && \$(label wq-$qid work.queue.to) == $pc ]]"
+check "parent gone: the successor received it once" bash -c "[[ \$(hc read $pc --lines 0 | grep -c 'got: <work-msg queued .*>during the handover</work-msg>') -eq 1 ]]"
 
 echo "$((total - fails)) of $total checks passed"
 [[ $fails -eq 0 ]]
