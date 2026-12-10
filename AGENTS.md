@@ -15,6 +15,7 @@ plugins/work/tests/scripts.sh            # set-resume.sh, the SessionStart hook,
 plugins/work/tests/work-msg.sh           # work-msg: delivery, queue, broadcast, targets; same scratch setup
 plugins/diagram/tests/lint.sh           # diagram-lint passes the sample SVG and catches the seeded defects; layout part needs PUPPETEER_PATH and Chrome
 agy plugin validate plugins/diagram
+python3 plugins/diagram/tests/motion.py   # motion theme reader and SVG preparation; standard library only
 plugins/diagram/skills/motion/scripts/render.sh --css <theme.css> --out /tmp/motion plugins/diagram/tests/steps-ok.svg   # motion smoke render; needs uv and cairo
 plugins/writing/tests/slop-lint.sh       # slop-lint catches the seeded examples and the plugin's own files lint clean
 agy plugin validate plugins/writing

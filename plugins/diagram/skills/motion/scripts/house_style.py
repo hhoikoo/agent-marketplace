@@ -60,8 +60,14 @@ def _static_cut(face, wght: int, alias: str) -> Path:
     it is built at run time and never shipped.
     """
     from fontTools.ttLib import TTFont
-    out = cache_dir() / "fonts" / f"{alias.replace(' ', '')}-{wght}.ttf"
-    if out.exists() and out.stat().st_mtime > face.src.stat().st_mtime:
+    # keyed by the source file (path, size, mtime) and the face, so two faces
+    # of one family, or one family name served from different files, never
+    # share a cut
+    st = face.src.stat()
+    key = hashlib.sha1(f"{face.src.resolve()}|{st.st_size}|{st.st_mtime_ns}|"
+                       f"{face.weight}|{face.italic}".encode()).hexdigest()[:10]
+    out = cache_dir() / "fonts" / f"{alias.replace(' ', '')}-{wght}-{key}.ttf"
+    if out.exists():
         return out
     out.parent.mkdir(parents=True, exist_ok=True)
     f = TTFont(str(face.src))
@@ -74,7 +80,8 @@ def _static_cut(face, wght: int, alias: str) -> Path:
         from fontTools.ttLib.removeOverlaps import removeOverlaps
         removeOverlaps(f)
     bold = wght >= 600
-    sub = "Bold" if bold else "Regular"
+    sub = {(False, False): "Regular", (True, False): "Bold",
+           (False, True): "Italic", (True, True): "Bold Italic"}[(bold, face.italic)]
     name = f["name"]
     for rec in list(name.names):
         if rec.nameID in (1, 16):
@@ -84,10 +91,11 @@ def _static_cut(face, wght: int, alias: str) -> Path:
         elif rec.nameID == 4:
             rec.string = f"{alias} {sub}"
         elif rec.nameID in (3, 6):
-            rec.string = f"{alias.replace(' ', '')}-{sub}"
+            rec.string = f"{alias.replace(' ', '')}-{sub.replace(' ', '')}"
     f["OS/2"].usWeightClass = wght
-    f["OS/2"].fsSelection = (f["OS/2"].fsSelection & ~0b1100001) | (0b100000 if bold else 0b1000000)
-    f["head"].macStyle = 1 if bold else 0
+    style_bits = (0b100000 if bold else 0) | (0b1 if face.italic else 0)
+    f["OS/2"].fsSelection = (f["OS/2"].fsSelection & ~0b1100001) | (style_bits or 0b1000000)
+    f["head"].macStyle = (1 if bold else 0) | (2 if face.italic else 0)
     f.save(str(out))
     return out
 
@@ -502,21 +510,21 @@ class Figure:
         S = self.S
         for t in texts:
             group = VGroup()
-            if t["x0"] is None:  # no theme fonts: one Text, placed by its anchor
-                r = t["runs"][0]
-                mob = S.label(t["text"].strip(), size=t["size"] * self.k,
-                              weight=BOLD if r["weight"] >= 600 else NORMAL,
-                              slant=ITALIC if r["italic"] else NORMAL, color=r["fill"])
-                p = self.point(t["x"] + t["offset"][0], t["y"] + t["offset"][1])
-                edge = {"start": LEFT, "end": RIGHT}.get(t["anchor"])
-                if edge is None:
-                    mob.set_x(p[0])
-                else:
-                    mob.align_to(p, edge)
-                probe = S.label("H" + t["text"].strip(), size=t["size"] * self.k)
-                base = probe[0].get_bottom()[1] - probe.get_bottom()[1]
-                mob.shift(UP * (p[1] - (mob.get_bottom()[1] + base)))
-                group.add(mob)
+            if t["x0"] is None:  # no theme fonts: one Text per line, placed by its anchor
+                for r in t["lines"]:
+                    mob = S.label(r["text"].strip(), size=t["size"] * self.k,
+                                  weight=BOLD if r["weight"] >= 600 else NORMAL,
+                                  slant=ITALIC if r["italic"] else NORMAL, color=r["fill"])
+                    p = self.point(r["x"] + t["offset"][0], r["y"] + t["offset"][1])
+                    edge = {"start": LEFT, "end": RIGHT}.get(t["anchor"])
+                    if edge is None:
+                        mob.set_x(p[0])
+                    else:
+                        mob.align_to(p, edge)
+                    probe = S.label("H" + r["text"].strip(), size=t["size"] * self.k)
+                    base = probe[0].get_bottom()[1] - probe.get_bottom()[1]
+                    mob.shift(UP * (p[1] - (mob.get_bottom()[1] + base)))
+                    group.add(mob)
                 self.mob.add(group)
                 self.parts[t["gid"]] = group
                 continue
@@ -529,7 +537,7 @@ class Figure:
                               color=r["fill"], family=r["family"])
                 lead = len(r["text"]) - len(r["text"].lstrip())
                 x = t["x0"] + t["offset"][0] + r["x"] + lead * t["size"] * 0.25
-                p = self.point(x, t["y"] + t["offset"][1])
+                p = self.point(x, t["y"] + r["dy"] + t["offset"][1])
                 mob.align_to(p, LEFT)
                 probe = S.label("H" + r["text"].strip(), size=t["size"] * self.k,
                                 weight=BOLD if r["weight"] >= 600 else NORMAL,

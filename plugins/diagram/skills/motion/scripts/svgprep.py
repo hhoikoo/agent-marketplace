@@ -3,7 +3,9 @@
 Manim's SVG reader drops <text>, ignores <marker> and knows nothing about the
 page's theme. This module rewrites the figure:
 
-1. colours mapped through the theme's figure colour map (theme.Theme.fig)
+1. paint set on a <g> (fill, stroke, stroke-width and the like) passed down
+   to each shape, then colours mapped through the theme's figure colour map
+   (theme.Theme.fig)
 2. marker-end and marker-start expanded into filled triangles, with the line
    shortened so its butt end hides under the head
 3. each <text> outlined with HarfBuzz from the font file the page loads, with
@@ -46,6 +48,10 @@ def Q(tag):
 SYNTHETIC_OBLIQUE = 0.25
 INHERITED = ("font-family", "font-size", "font-weight", "font-style", "fill",
              "text-anchor", "dominant-baseline", "letter-spacing")
+# Paint a <g> passes to the shapes inside it. The group's own copy is dropped,
+# so every leaf carries its paint and maps it through the theme by itself.
+PAINT = ("fill", "stroke", "stroke-width", "stroke-dasharray", "stroke-linecap",
+         "stroke-linejoin", "fill-opacity", "stroke-opacity")
 
 
 # --------------------------------------------------------------- fonts
@@ -132,8 +138,9 @@ def _tokens(d):
 
 
 def abs_points(d):
-    """Absolute on-curve points of a path made of M L H V Q C Z (absolute or
-    relative), which is what the diagram skill emits."""
+    """Absolute points of a path made of M L H V Q C Z (absolute or relative),
+    which is what the diagram skill emits. On-curve points are (x, y);
+    control points are ("ctrl", (x, y)), both of a cubic in order."""
     toks = _tokens(d)
     i, cmd, x, y, sx, sy = 0, None, 0.0, 0.0, 0.0, 0.0
     pts = []
@@ -162,30 +169,38 @@ def abs_points(d):
         elif c == "V":
             y = y + v[0] if rel else v[0]
         else:
-            if c == "Q":
-                ctrl = (x + v[0], y + v[1]) if rel else (v[0], v[1])
-            else:
-                ctrl = (x + v[2], y + v[3]) if rel else (v[2], v[3])
-            pts.append(("ctrl", ctrl))
+            for j in range(0, n - 2, 2):
+                pts.append(("ctrl", (x + v[j], y + v[j + 1]) if rel else (v[j], v[j + 1])))
             x, y = (x + v[-2], y + v[-1]) if rel else (v[-2], v[-1])
         pts.append((x, y))
     return pts
 
 
+def _xy(p):
+    return p[1] if p[0] == "ctrl" else p
+
+
 def _end_direction(d, at_start):
-    """Tip point and the direction the path travels into it."""
-    pts = abs_points(d)
-    if at_start:
-        tip = pts[0]
-        nxt = pts[1][1] if pts[1][0] == "ctrl" else pts[1]
-        return tip, (tip[0] - nxt[0], tip[1] - nxt[1])
-    tip = pts[-1]
-    prev = pts[-2][1] if pts[-2][0] == "ctrl" else pts[-2]
-    return tip, (tip[0] - prev[0], tip[1] - prev[1])
+    """Tip point and the direction the path travels into it (at the start,
+    the direction it leaves the tip, reversed). The neighbour is the nearest
+    distinct point, a control point on a curve, so a marker follows the
+    tangent."""
+    pts = [_xy(p) for p in abs_points(d)]
+    if not at_start:
+        pts.reverse()
+    tip = pts[0]
+    nxt = next((p for p in pts[1:] if math.hypot(p[0] - tip[0], p[1] - tip[1]) > 1e-9), tip)
+    return tip, (tip[0] - nxt[0], tip[1] - nxt[1])
+
+
+_NUM = r"-?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?"
 
 
 def _shorten(d, by, at_start):
-    """Pull a straight end segment back by `by`, so the butt end hides under the head."""
+    """Pull a straight end segment back by `by`, so the butt end hides under
+    the head. Only the final segment moves; earlier points of the same
+    command stay, so a bent connector keeps its corners. A curve end keeps
+    its shape and the head covers it."""
     tip, (dx, dy) = _end_direction(d, at_start)
     ln = math.hypot(dx, dy)
     if ln <= by:
@@ -193,11 +208,17 @@ def _shorten(d, by, at_start):
     nx, ny = tip[0] - dx / ln * by, tip[1] - dy / ln * by
     d = d.strip()
     if at_start:
-        return re.sub(r"^M\s*[-\d.eE]+[ ,]*[-\d.eE]+", f"M{nx:.3f},{ny:.3f}", d)
-    last = re.search(r"[LHVQClhvqc][^A-Za-z]*$", d)
-    if last and last.group(0)[0] in "LHVlhv":
-        return d[:last.start()] + f"L{nx:.3f},{ny:.3f}"
-    return d  # a curve end keeps its shape; the head covers the end
+        first = re.match(rf"M\s*({_NUM})[ ,]*({_NUM})\s*,?\s*([A-Za-z]?)", d)
+        if not first or first.group(3) not in ("", "L", "H", "V", "l", "h", "v"):
+            return d  # relative moveto or a curve start: leave it
+        return f"M{nx:.3f},{ny:.3f}" + d[first.end(2):]
+    last = re.search(r"([LHVlhv])([^A-Za-z]*)$", d)
+    if not last:
+        return d
+    nums = re.findall(_NUM, last.group(2))
+    keep = nums[:-(2 if last.group(1) in "Ll" else 1)]
+    head = d[:last.start()] + (last.group(1) + " ".join(keep) + " " if keep else "")
+    return head + f"L{nx:.3f},{ny:.3f}"
 
 
 def _as_path(el, tag):
@@ -292,7 +313,7 @@ def prepare(svg_path, theme: Theme, text_mode="paths"):
         mk = markers.get(mid)
         if mk is None:
             return
-        sw = float(el.get("stroke-width", 1))
+        sw = float(re.sub(r"px$", "", str(el.get("stroke-width", 1))))
         length = mk["w"] if mk["user"] else mk["w"] * sw
         tip, (dx, dy) = _end_direction(el.get("d"), at_start)
         if at_start and not mk["reverse_start"]:
@@ -310,11 +331,31 @@ def prepare(svg_path, theme: Theme, text_mode="paths"):
         el.set("d", _shorten(el.get("d"), length * 0.5, at_start))
 
     def text_spec(el, inh, offset):
-        runs = []
+        """Runs of one <text>, grouped into chunks. A tspan with x or y starts
+        a new chunk at that position, and dy moves the baseline, so
+        <tspan x="..." dy="1.2em"> is a second line; text-anchor applies to
+        each chunk on its own, as in SVG. Whitespace collapses as in SVG's
+        default xml:space."""
+        size = float(re.sub(r"px$", "", str(inh.get("font-size", "16"))))
+
+        def num(v):
+            v = str(v).split()[0].split(",")[0]
+            return float(v[:-2]) * size if v.endswith("em") else float(re.sub(r"px$", "", v))
+
+        x0, y0 = num(el.get("x", 0)), num(el.get("y", 0))
+        chunks = [{"x": x0, "runs": []}]
+        pen = {"y": y0, "dx": 0.0, "space": True}
 
         def add_run(s, attrs):
+            if not s:
+                return
+            s = re.sub(r"[ \t]+", " ", re.sub(r"[\r\n]", "", s).replace("\t", " "))
+            if pen["space"]:
+                s = s.lstrip(" ")
             if s:
-                runs.append({"text": s, **attrs})
+                chunks[-1]["runs"].append({"text": s, "dx": pen["dx"], "y": pen["y"], **attrs})
+                pen["dx"] = 0.0
+                pen["space"] = s.endswith(" ")
 
         base = dict(inh)
         add_run(el.text, base)
@@ -324,38 +365,58 @@ def prepare(svg_path, theme: Theme, text_mode="paths"):
             _style_attrs(ts)
             here = dict(base)
             here.update({a: ts.get(a) for a in INHERITED if ts.get(a) is not None})
+            if ts.get("x") is not None or ts.get("y") is not None:
+                # an absolute position starts a chunk; with y alone it
+                # starts where the pen is, known after shaping
+                chunks.append({"x": num(ts.get("x")) if ts.get("x") is not None else None, "runs": []})
+            if ts.get("y") is not None:
+                pen["y"] = num(ts.get("y"))
+            pen["y"] += num(ts.get("dy", 0))
+            pen["dx"] += num(ts.get("dx", 0))
             add_run(ts.text, here)
             add_run(ts.tail, base)
-        size = float(re.sub(r"px$", "", str(inh.get("font-size", "16"))))
-        shaped, adv = [], 0.0
-        for run in runs:
-            wght = _weight(run.get("font-weight"))
-            italic = run.get("font-style") in ("italic", "oblique")
-            if not theme.faces:  # pango mode with system fonts: Pango measures
-                shaped.append({"text": run["text"], "x": None, "fill": theme.fig(run.get("fill", "#000000"), "fill"),
-                               "weight": wght, "italic": italic, "family": None, "src": None})
-                continue
-            face = theme.face_for(run.get("font-family"), wght, italic)
-            font, s, glyphs, width = shape(run["text"], face.src, wght, size, ls_em)
-            shaped.append({
-                "text": run["text"], "x": adv, "font": font, "scale": s, "glyphs": glyphs,
-                "skew": SYNTHETIC_OBLIQUE if italic and not face.italic else 0.0,
-                "fill": theme.fig(run.get("fill", "#000000"), "fill"),
-                "weight": wght, "italic": italic, "family": face.family, "src": str(face.src),
-            })
-            adv += width
-        x = float(el.get("x", 0))
-        y = float(el.get("y", 0))
-        if not theme.faces:
-            return {"text": "".join(r["text"] for r in runs), "x0": None, "x": x, "y": y, "size": size,
-                    "anchor": inh.get("text-anchor", "start"), "advance": None, "runs": shaped,
-                    "offset": offset}
-        if inh.get("dominant-baseline") in ("central", "middle") and shaped:
-            y += central_shift(shaped[0]["src"], size)
+        last = next((c for c in reversed(chunks) if c["runs"]), None)
+        if last:  # trailing space of the whole text is dropped
+            last["runs"][-1]["text"] = last["runs"][-1]["text"].rstrip(" ")
+        chunks = [c for c in chunks if any(r["text"] for r in c["runs"])]
         anchor = inh.get("text-anchor", "start")
-        x0 = x - {"start": 0.0, "middle": adv / 2, "end": adv}.get(anchor, 0.0)
-        return {"text": "".join(r["text"] for r in runs), "x0": x0, "y": y, "size": size,
-                "anchor": anchor, "advance": adv, "runs": shaped, "offset": offset}
+        runs = [r for c in chunks for r in c["runs"]]
+        text = "".join(r["text"] for r in runs)
+        if not theme.faces:  # pango mode with system fonts: Pango measures, one Text per chunk
+            lines = [{"text": "".join(r["text"] for r in c["runs"]), "x": c["x"] if c["x"] is not None else x0,
+                      "y": c["runs"][0]["y"],
+                      "fill": theme.fig(c["runs"][0].get("fill", "#000000"), "fill"),
+                      "weight": _weight(c["runs"][0].get("font-weight")),
+                      "italic": c["runs"][0].get("font-style") in ("italic", "oblique")} for c in chunks]
+            return {"text": text, "x0": None, "x": x0, "y": y0, "size": size, "anchor": anchor,
+                    "advance": None, "runs": lines, "lines": lines, "offset": offset}
+        shaped, pen_x, width = [], x0, 0.0
+        for c in chunks:
+            cx = c["x"] if c["x"] is not None else pen_x
+            adv, mine = 0.0, []
+            for run in c["runs"]:
+                wght = _weight(run.get("font-weight"))
+                italic = run.get("font-style") in ("italic", "oblique")
+                face = theme.face_for(run.get("font-family"), wght, italic)
+                adv += run["dx"]
+                font, sc, glyphs, w = shape(run["text"], face.src, wght, size, ls_em)
+                mine.append({
+                    "text": run["text"], "x": adv, "dy": run["y"] - y0, "font": font, "scale": sc,
+                    "glyphs": glyphs, "skew": SYNTHETIC_OBLIQUE if italic and not face.italic else 0.0,
+                    "fill": theme.fig(run.get("fill", "#000000"), "fill"),
+                    "weight": wght, "italic": italic, "family": face.family, "src": str(face.src),
+                })
+                adv += w
+            start = cx - {"start": 0.0, "middle": adv / 2, "end": adv}.get(anchor, 0.0)
+            for r in mine:  # run x is relative to the text's x0
+                r["x"] += start - x0
+            shaped += mine
+            pen_x = start + adv
+            width = max(width, adv)
+        if inh.get("dominant-baseline") in ("central", "middle") and shaped:
+            y0 += central_shift(shaped[0]["src"], size)
+        return {"text": text, "x0": x0, "y": y0, "size": size,
+                "anchor": anchor, "advance": width, "runs": shaped, "offset": offset}
 
     def walk(src_parent, out_parent, inh, offset, step):
         for el in list(src_parent):
@@ -366,7 +427,7 @@ def prepare(svg_path, theme: Theme, text_mode="paths"):
                 continue
             _style_attrs(el)
             here = dict(inh)
-            here.update({a: el.get(a) for a in INHERITED if el.get(a) is not None})
+            here.update({a: el.get(a) for a in INHERITED + PAINT if el.get(a) is not None})
             at = el.get("data-at")
             here_step = int(at) if at and at.strip().isdigit() else step
             meta = {"tag": tag, "id": el.get("id"), "class": el.get("class"), "at": here_step}
@@ -376,7 +437,7 @@ def prepare(svg_path, theme: Theme, text_mode="paths"):
                 if tr and not m:
                     raise ValueError(f"group transform {tr!r} is not handled; use translate() or bake it in")
                 off = (offset[0] + float(m.group(1)), offset[1] + float(m.group(2) or 0)) if m else offset
-                attrs = {k: v for k, v in el.attrib.items() if k not in INHERITED}
+                attrs = {k: v for k, v in el.attrib.items() if k not in INHERITED + PAINT}
                 gid = el.get("id") or new_id("g")
                 attrs["id"] = gid
                 g = ET.SubElement(out_parent, Q("g"), attrs)
@@ -385,6 +446,9 @@ def prepare(svg_path, theme: Theme, text_mode="paths"):
                 walk(el, g, here, off, here_step)
                 continue
             meta["leaf"] = True
+            for a in PAINT:  # presentation attributes inherit from groups
+                if el.get(a) is None and here.get(a) is not None:
+                    el.set(a, here[a])
             if tag == "rect" and _is_page_background(el, vb, theme):
                 continue  # the page shows through a transparent video
             if tag == "text":
@@ -405,7 +469,7 @@ def prepare(svg_path, theme: Theme, text_mode="paths"):
                 for r in spec["runs"]:
                     for gid, gx, gy in r["glyphs"]:
                         d = glyph_path(r["font"], gid, r["scale"], spec["x0"] + r["x"] + gx,
-                                       spec["y"] - gy, r["skew"])
+                                       spec["y"] + r["dy"] - gy, r["skew"])
                         if d.strip():
                             ET.SubElement(grp, Q("path"), {"d": d, "fill": r["fill"], "stroke": "none"})
                 wrap(out_parent, grp, meta)
@@ -428,7 +492,7 @@ def prepare(svg_path, theme: Theme, text_mode="paths"):
     ET.SubElement(out, Q("rect"), {"x": str(vb[0]), "y": str(vb[1]), "width": str(vb[2]),
                                    "height": str(vb[3]), "fill": "#000000", "fill-opacity": "0",
                                    "stroke": "none", "id": "motion-canvas"})
-    inh0 = {a: root.get(a) for a in INHERITED if root.get(a) is not None}
+    inh0 = {a: root.get(a) for a in INHERITED + PAINT if root.get(a) is not None}
     walk(root, out, inh0, (0.0, 0.0), 0)
     return ET.ElementTree(out), sidecar, texts, vb
 
