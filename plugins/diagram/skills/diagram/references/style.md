@@ -57,7 +57,7 @@ Markup for the cylinder, card stack, diamond, block arrow and per-colour markers
 - No title and no caption: the page around the figure carries them. A multi-panel comparison gets short panel labels (`before`, `after`).
 - No legend. Name a thing in place with an italic grey label on a hairline leader.
 - Skip vague head nouns (layer, engine, platform, manager, handler) unless they are part of a real component's name.
-- No em dash, en dash (except in numeric ranges), middle dot or emoji.
+- No em dash, en dash (except in numeric ranges), middle dot or emoji. The rule is for prose: a math label may use a middle dot between two short operands (`q · k`) and the minus sign `−` (U+2212).
 - Korean: drop particles, no sentence endings inside a box, keep compounds closed, set annotations upright because the italic face has no Hangul.
 
 ## Forbidden

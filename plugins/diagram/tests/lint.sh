@@ -20,6 +20,10 @@ done
 "${lint}" --no-layout "${sample}" >/dev/null 2>&1; check "sample passes static lint" "$?" 0
 out="$("${lint}" --no-layout "${defect}" 2>&1)"; check "defect fails static lint" "$?" 1
 "${lint}" --no-layout "${here}/ok-marks.svg" >/dev/null 2>&1; check "check mark label passes" "$?" 0
+"${lint}" --no-layout "${here}/ok-math.svg" >/dev/null 2>&1; check "math labels (product dot, minus sign) pass" "$?" 0
+out="$("${lint}" --no-layout "${here}/prose-dot.svg" 2>&1)"; check "a middle dot between words still fails" "$?" 1
+case "${out}" in *"middle dot"*) echo "ok   prose dot reports middle dot" ;; *) echo "FAIL prose dot does not report middle dot"; fail=1 ;; esac
+out="$("${lint}" --no-layout "${defect}" 2>&1)"
 for code in PALETTE STROKE_WIDTH EFFECTS TERMINAL_PERIOD TEXT_BUDGET "double hyphen"; do
   case "${out}" in *"${code}"*) echo "ok   defect reports ${code}" ;; *) echo "FAIL defect does not report ${code}"; fail=1 ;; esac
 done

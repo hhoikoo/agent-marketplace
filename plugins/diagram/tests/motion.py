@@ -10,6 +10,8 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "motion" / "scripts"))
+import frames  # noqa: E402
+import geometry  # noqa: E402
 import svgprep  # noqa: E402
 from theme import Theme  # noqa: E402
 
@@ -103,6 +105,23 @@ check("head colour mapped", head.get("fill") == "#eeeeee", head.attrib)
 lines = texts[0]["lines"]
 check("tspan with x and dy is its own line", [(ln["text"].strip(), ln["x"], ln["y"]) for ln in lines]
       == [("Group", 100.0, 140.0), ("two lines", 100.0, 162.0)], lines)
+
+# ---------------------------------------------------------------- frames
+clear = bytes([0, 0, 0, 0]) * 100
+check("a transparent frame draws nothing", frames.drawn_share(clear, 10, 10) == 0.0)
+half = bytes([255, 255, 255, 255]) * 50 + bytes([0, 0, 0, 0]) * 50
+check("half-opaque frame draws half", frames.drawn_share(half, 10, 10) == 0.5)
+flat = bytes([20, 20, 20, 255]) * 100
+check("a flat opaque frame draws nothing", frames.drawn_share(flat, 10, 10) == 0.0)
+dots = bytes([20, 20, 20, 255]) * 99 + bytes([250, 250, 250, 255])
+check("one bright pixel in a flat frame is under the empty bound", frames.drawn_share(dots, 10, 10) < 0.02)
+
+# ---------------------------------------------------------------- geometry
+box = (0, 0, 10, 10)
+check("a segment inside is kept", geometry.clip_segment((1, 1), (9, 9), box) == ((1, 1), (9, 9)))
+check("a segment across is cut at the edges", geometry.clip_segment((-5, 5), (15, 5), box) == ((0, 5), (10, 5)))
+check("a segment outside is dropped", geometry.clip_segment((-5, -5), (-1, 20), box) is None)
+check("a segment along the edge outside is dropped", geometry.clip_segment((11, 0), (11, 10), box) is None)
 
 print("motion tests:", "ok" if not FAILS else f"{len(FAILS)} failed")
 sys.exit(1 if FAILS else 0)
