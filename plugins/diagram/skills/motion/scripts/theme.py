@@ -38,12 +38,37 @@ def strip_comments(css: str) -> str:
     return re.sub(r"/\*.*?\*/", "", css, flags=re.S)
 
 
+# Block at-rules whose rules always apply. Conditional ones (@media,
+# @supports, @container) and @keyframes are skipped: the page's base state is
+# what a still or a video matches, and a print or colour-scheme override
+# must not leak into the root tokens.
+_TRANSPARENT_AT = ("@layer", "@scope")
+
+
 def _rules(css: str):
-    """Yield (selector, body) for every innermost rule. @media and similar
-    wrappers are flattened, which is good enough for token lookup."""
-    for m in re.finditer(r"([^{}]+)\{([^{}]*)\}", css):
+    """Yield (selector, body) for every top-level rule, and for the rules
+    inside @layer. Rules inside @media and other conditional blocks are
+    skipped."""
+    i, n, start = 0, len(css), 0
+    while i < n:
+        if css[i] != "{":
+            if css[i] == "}":  # stray close brace: resync after it
+                start = i + 1
+            i += 1
+            continue
+        depth, j = 1, i + 1
+        while j < n and depth:
+            depth += {"{": 1, "}": -1}.get(css[j], 0)
+            j += 1
         # drop statements such as @import "x"; that sit before the selector
-        yield m.group(1).split(";")[-1].strip(), m.group(2)
+        prelude = css[start:i].split(";")[-1].strip()
+        body = css[i + 1:j - 1]
+        if prelude.startswith("@") and "{" in body:
+            if prelude.split()[0].lower() in _TRANSPARENT_AT:
+                yield from _rules(body)
+        else:
+            yield prelude, body
+        i = start = j
 
 
 def _decls(body: str) -> dict[str, str]:
@@ -124,19 +149,39 @@ class Theme:
         self.faces.append(Face(family, src, (min(nums), max(nums)), italic))
 
     def resolve(self, value: str, depth: int = 0) -> str:
-        """Resolve var(--x[, fallback]) references against :root."""
+        """Resolve var(--x[, fallback]) references against :root. Fallbacks
+        may hold parentheses and further var() calls."""
         if depth > 20:
             raise ValueError(f"var() loop resolving {value!r}")
-
-        def one(m):
-            name, fallback = m.group(1), m.group(2)
+        out, i = [], 0
+        for m in re.finditer(r"var\(", value):
+            if m.start() < i:
+                continue  # inside a var() already replaced
+            j, level, comma = m.end(), 1, None
+            while j < len(value) and level:
+                ch = value[j]
+                if ch == "(":
+                    level += 1
+                elif ch == ")":
+                    level -= 1
+                elif ch == "," and level == 1 and comma is None:
+                    comma = j
+                j += 1
+            if level:
+                raise ValueError(f"unbalanced var() in {value!r}")
+            inner_end = j - 1
+            name = value[m.end():comma if comma is not None else inner_end].strip()
             if name in self.vars:
-                return self.resolve(self.vars[name], depth + 1)
-            if fallback is not None:
-                return self.resolve(fallback.strip(), depth + 1)
-            raise KeyError(f"CSS variable {name} is not defined in the theme")
-
-        return re.sub(r"var\(\s*(--[\w-]+)\s*(?:,\s*([^)]+))?\)", one, value).strip()
+                rep = self.resolve(self.vars[name], depth + 1)
+            elif comma is not None:
+                rep = self.resolve(value[comma + 1:inner_end].strip(), depth + 1)
+            else:
+                raise KeyError(f"CSS variable {name} is not defined in the theme")
+            out.append(value[i:m.start()])
+            out.append(rep)
+            i = j
+        out.append(value[i:])
+        return "".join(out).strip()
 
     # colours ---------------------------------------------------------
     def var(self, name: str) -> str:
