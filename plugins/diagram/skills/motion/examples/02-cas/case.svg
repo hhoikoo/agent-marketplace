@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 520" font-family="Pretendard, 'Apple SD Gothic Neo', sans-serif">
+<defs><marker id="a-ink" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#141110"/></marker><marker id="a-blue" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0b62b0"/></marker></defs>
+<rect x="0" y="0" width="1120" height="520" fill="#ffffff"/>
+<rect x="130" y="170" width="96" height="56" rx="6" fill="#ffffff" stroke="#141110" stroke-width="2" stroke-linejoin="round"/>
+<text x="178" y="198" font-size="22.22" font-weight="400" font-family="D2Coding, Consolas, monospace" text-anchor="middle" fill="#141110" dominant-baseline="central">dummy</text>
+<rect x="340" y="170" width="96" height="56" rx="6" fill="#ffffff" stroke="#141110" stroke-width="2" stroke-linejoin="round"/>
+<text x="388" y="198" font-size="22.22" font-weight="400" font-family="D2Coding, Consolas, monospace" text-anchor="middle" fill="#141110" dominant-baseline="central">n1</text>
+<path d="M226,198 L337,198" fill="none" stroke="#141110" stroke-width="2" stroke-linejoin="round" marker-end="url(#a-ink)"/>
+<rect x="130" y="60" width="96" height="44" rx="6" fill="#f5f4f2" stroke="#141110" stroke-width="2" stroke-linejoin="round"/>
+<text x="178" y="82" font-size="20" font-weight="700" font-family="D2Coding, Consolas, monospace" text-anchor="middle" fill="#141110" dominant-baseline="central">head</text>
+<rect x="980" y="170" width="70" height="56" rx="6" fill="#ffffff" stroke="#a19c98" stroke-width="2" stroke-dasharray="6 4" data-key="null" stroke-linejoin="round"/>
+<text x="1015" y="198" font-size="20" font-weight="400" font-family="D2Coding, Consolas, monospace" text-anchor="middle" fill="#66615e" dominant-baseline="central">null</text>
+<rect x="760" y="60" width="96" height="44" rx="6" fill="#f5f4f2" stroke="#141110" stroke-width="2" data-key="tail" stroke-linejoin="round"/>
+<text x="808" y="82" font-size="20" font-weight="700" font-family="D2Coding, Consolas, monospace" text-anchor="middle" fill="#141110" dominant-baseline="central">tail</text>
+<path data-d="3.9" d="M808,104 L808,167" fill="none" stroke="#141110" stroke-width="2" stroke-linejoin="round" marker-end="url(#a-ink)"/>
+<rect x="550" y="170" width="96" height="56" rx="6" fill="#ffffff" stroke="#141110" stroke-width="2" data-key="a" stroke-linejoin="round"/>
+<text x="598" y="198" font-size="22.22" font-weight="400" font-family="D2Coding, Consolas, monospace" text-anchor="middle" fill="#141110" dominant-baseline="central">a</text>
+<rect x="760" y="170" width="96" height="56" rx="6" fill="#ffffff" stroke="#141110" stroke-width="2" data-key="b" stroke-linejoin="round"/>
+<text x="808" y="198" font-size="22.22" font-weight="400" font-family="D2Coding, Consolas, monospace" text-anchor="middle" fill="#141110" dominant-baseline="central">b</text>
+<path data-d="2.2" d="M436,198 L545.5,198" fill="none" stroke="#0b62b0" stroke-width="3" stroke-linejoin="round" marker-end="url(#a-blue)"/>
+<path data-d="2.2" d="M646,198 L755.5,198" fill="none" stroke="#0b62b0" stroke-width="3" stroke-linejoin="round" marker-end="url(#a-blue)"/>
+<path data-d="2.2" d="M856,198 L977,198" fill="none" stroke="#141110" stroke-width="2" stroke-linejoin="round" marker-end="url(#a-ink)"/>
+<text data-d="3.5" class="cap" x="560" y="476" font-size="20" font-weight="400" font-style="italic" text-anchor="middle" fill="#0b62b0" dominant-baseline="central">B's retry succeeds: both linked</text>
+</svg>

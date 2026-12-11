@@ -14,7 +14,9 @@ Paths below are relative to this skill's folder, the one that holds this file. T
 
 ## When to use it
 
-A diagram SVG with `data-at` steps (see the diagram skill) and the page's CSS already draw static boxes and step reveals. Use Manim only for:
+A diagram SVG with `data-at` steps (see the diagram skill) and the page's CSS already draw static boxes and step reveals. Use Manim only for the list below. `examples/README.md` lists a worked example for each technique, stepped SVG figures and Manim scenes.
+
+Manim is for:
 
 1. A transition between two states of a figure that CSS cannot do well: parts that move, resize or reshape while others stay.
 2. Continuous or mathematical motion: vector spaces and fields, fluid flow, graphs and plots, transformer attention, elliptic curve point addition, lattice bases with short vectors and noise.
@@ -74,7 +76,7 @@ The style object gives:
 - Math: `S.axes` (with 14 px tick numbers), `S.plain_axes` (axis lines and italic names only), `S.plane` and `S.grid` (1 px rule-coloured lines), `S.curve` (a graph on axes), `S.param_curve`, `S.vector` and `S.arrow_path` (the diagram skill's arrowhead), `S.point` (a named point: open ring, or filled), `S.dot` (a lattice or grid dot), `S.field` (a vector field), `S.dashed`, `S.clear_under(dots, *labels)`, which removes the dots a label would cover, and `S.clip_lines(lines, x_range, y_range)`, which clips a transformed grid to a region so no line runs past the frame.
 - Figures: `S.load_figure(svg)`. `fig.steps()` groups parts by `data-at`, `fig.state(k)` is the figure at step k, `fig["id"]` is one part, `fig.point(x, y)` maps SVG coordinates into the scene. `S.morph(a, b)` and `hs.reveal(scene, fig)` are the built-in transitions.
 
-`examples/` has scenes to start from: `ec_add.py` (elliptic curve point addition, then Q sliding along the curve), `lattice.py` (a long basis reduced to a short one, then a lattice point hidden under noise) and `field.py` (a vector field and a particle that follows it).
+`examples/README.md` lists a worked example for each technique, Manim scenes and stepped SVG figures. Scenes to start from: `ec_add.py` (elliptic curve point addition, then Q sliding along the curve), `lattice.py` (a long basis reduced to a short one, then a lattice point hidden under noise) and `field.py` (a vector field and a particle that follows it).
 
 ## Rules a scene keeps
 

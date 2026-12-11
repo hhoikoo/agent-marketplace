@@ -1,0 +1,2 @@
+/* replay: the old copy of the resent arrow is dim; .3 is faint on the dark theme, so this slide shows it at .55 */
+section.replay { --m-ghost: .55; }

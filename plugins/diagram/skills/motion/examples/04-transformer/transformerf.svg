@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 430" font-family="Pretendard, 'Apple SD Gothic Neo', sans-serif">
+<defs>
+<marker id="ah_66615e" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#66615e"/></marker>
+</defs>
+<rect x="0" y="0" width="1000" height="430" fill="#ffffff"/>
+<text x="56" y="104" font-size="15.56" text-anchor="middle" fill="#66615e" font-style="italic">tokens</text>
+<rect x="16" y="124" width="80" height="52" rx="6" fill="#ffffff" stroke="#141110" stroke-width="2"/>
+<rect x="16" y="199" width="80" height="52" rx="6" fill="#ffffff" stroke="#141110" stroke-width="2"/>
+<rect x="16" y="274" width="80" height="52" rx="6" fill="#ffffff" stroke="#141110" stroke-width="2"/>
+<text x="56" y="156.2" font-size="17.78" text-anchor="middle" fill="#141110">The</text>
+<text x="56" y="231.2" font-size="17.78" text-anchor="middle" fill="#141110">cat</text>
+<text x="56" y="306.2" font-size="17.78" text-anchor="middle" fill="#141110">sat</text>
+<path d="M96,150 L147.0,150.0" fill="none" stroke="#66615e" stroke-width="2" marker-end="url(#ah_66615e)"/>
+<path d="M96,225 L147.0,225.0" fill="none" stroke="#66615e" stroke-width="2" marker-end="url(#ah_66615e)"/>
+<path d="M96,300 L147.0,300.0" fill="none" stroke="#66615e" stroke-width="2" marker-end="url(#ah_66615e)"/>
+<text x="200" y="104" font-size="15.56" text-anchor="middle" fill="#66615e" font-style="italic">embedding</text>
+<rect x="150" y="124" width="100" height="52" rx="6" fill="#ffffff" stroke="#a19c98" stroke-width="2"/>
+<rect x="157" y="140" width="20" height="20" rx="6" fill="#a19c98"/>
+<rect x="179" y="140" width="20" height="20" rx="6" fill="#e4e1de"/>
+<rect x="201" y="140" width="20" height="20" rx="6" fill="#e4e1de"/>
+<rect x="223" y="140" width="20" height="20" rx="6" fill="#a19c98"/>
+<rect x="150" y="199" width="100" height="52" rx="6" fill="#ffffff" stroke="#a19c98" stroke-width="2"/>
+<rect x="157" y="215" width="20" height="20" rx="6" fill="#e4e1de"/>
+<rect x="179" y="215" width="20" height="20" rx="6" fill="#e4e1de"/>
+<rect x="201" y="215" width="20" height="20" rx="6" fill="#a19c98"/>
+<rect x="223" y="215" width="20" height="20" rx="6" fill="#e4e1de"/>
+<rect x="150" y="274" width="100" height="52" rx="6" fill="#ffffff" stroke="#a19c98" stroke-width="2"/>
+<rect x="157" y="290" width="20" height="20" rx="6" fill="#e4e1de"/>
+<rect x="179" y="290" width="20" height="20" rx="6" fill="#a19c98"/>
+<rect x="201" y="290" width="20" height="20" rx="6" fill="#e4e1de"/>
+<rect x="223" y="290" width="20" height="20" rx="6" fill="#e4e1de"/>
+<rect x="300" y="92" width="328" height="268" rx="6" fill="none" stroke="#a19c98" stroke-width="2" stroke-dasharray="6 4"/>
+<path d="M250,150 L313.0,150.0" fill="none" stroke="#66615e" stroke-width="2" marker-end="url(#ah_66615e)"/>
+<path d="M250,225 L313.0,225.0" fill="none" stroke="#66615e" stroke-width="2" marker-end="url(#ah_66615e)"/>
+<path d="M250,300 L313.0,300.0" fill="none" stroke="#66615e" stroke-width="2" marker-end="url(#ah_66615e)"/>
+<rect x="316" y="124" width="132" height="204" rx="6" fill="#ffffff" stroke="#141110" stroke-width="2"/>
+<text x="382" y="220.2" font-size="17.78" text-anchor="middle" fill="#141110" font-weight="700">attention</text>
+<text x="382" y="244.7" font-size="13.33" text-anchor="middle" fill="#66615e" font-style="italic">tokens mix</text>
+<text x="316" y="114" font-size="15.56" text-anchor="start" fill="#66615e" font-style="italic">× N</text>
+<path d="M448,150 L477.0,150.0" fill="none" stroke="#66615e" stroke-width="2" marker-end="url(#ah_66615e)"/>
+<path d="M448,225 L477.0,225.0" fill="none" stroke="#66615e" stroke-width="2" marker-end="url(#ah_66615e)"/>
+<path d="M448,300 L477.0,300.0" fill="none" stroke="#66615e" stroke-width="2" marker-end="url(#ah_66615e)"/>
+<rect x="480" y="124" width="132" height="204" rx="6" fill="#ffffff" stroke="#141110" stroke-width="2"/>
+<text x="546" y="220.2" font-size="17.78" text-anchor="middle" fill="#141110" font-weight="700">MLP</text>
+<text x="546" y="244.7" font-size="13.33" text-anchor="middle" fill="#66615e" font-style="italic">per token</text>
+<path d="M612,300 L685.0,300.0" fill="none" stroke="#66615e" stroke-width="2" marker-end="url(#ah_66615e)"/>
+<rect x="688" y="274" width="104" height="52" rx="6" fill="#ffffff" stroke="#141110" stroke-width="2"/>
+<text x="740" y="297.4" font-size="15.56" text-anchor="middle" fill="#141110" font-weight="700">unembed</text>
+<text x="740" y="316.7" font-size="13.33" text-anchor="middle" fill="#66615e" font-style="italic">softmax</text>
+<path d="M792,300 L831.0,300.0" fill="none" stroke="#66615e" stroke-width="2" marker-end="url(#ah_66615e)"/>
+<text x="850" y="244" font-size="15.56" text-anchor="start" fill="#66615e" font-style="italic">next token</text>
+<text x="850" y="275" font-size="15.56" text-anchor="start" fill="#0b62b0" font-weight="700">on</text>
+<rect x="902" y="262" width="96" height="16" rx="6" fill="#0b62b0"/>
+<text x="850" y="305" font-size="15.56" text-anchor="start" fill="#141110">down</text>
+<rect x="902" y="292" width="32" height="16" rx="6" fill="#e4e1de"/>
+<text x="850" y="335" font-size="15.56" text-anchor="start" fill="#141110">up</text>
+<rect x="902" y="322" width="16" height="16" rx="6" fill="#e4e1de"/>
+</svg>

@@ -3,3 +3,4 @@ node_modules/
 # Written by Claude Code when a mod loads
 .claude-plugin/types/
 __pycache__/
+plugins/diagram/skills/motion/examples/*/out/
