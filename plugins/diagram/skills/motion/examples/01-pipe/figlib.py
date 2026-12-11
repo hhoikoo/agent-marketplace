@@ -1,10 +1,9 @@
 """Step-series SVG helper. Each figure is a function build(step) -> Fig; emit()
-writes one file per step (src/<name>/<name>a.svg ...) and merges them with the
-engine's merge_steps.py into deck/images/<name>.svg. One element per line."""
+writes one file per step (<name>a.svg ... next to this file) and merges them with the
+engine's merge_steps.py into out/<name>.svg. One element per line."""
 import math, os, re, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(os.path.dirname(HERE))  # the reference folder
 # SLIDE_ENGINE: the slide-engine checkout (set it in the shell; no default)
 MERGE = os.path.join(os.environ["SLIDE_ENGINE"], "engine/motion-tools/merge_steps.py")
 
@@ -258,7 +257,7 @@ def _delays_beyond_tiers(path):
 def emit(name, steps, build, delays=None):
     """build(k) -> Fig for k in 0..steps. Writes the series and merges it. A part that moves is drawn at its
     own place in every step (give its box a key=); merge_steps.py marks it data-move and prints the CSS stub for
-    the move, which goes into src/<name>/style.css. delays = {(label, step): "1.2s"} replaces the .7s start delay
+    the move, which goes into style.css next to the figure. delays = {(label, step): "1.2s"} replaces the .7s start delay
     of that move's animation, the only number changed; selectors stay as printed. No stub, no style.css."""
     d = HERE
     os.makedirs(d, exist_ok=True)
@@ -279,7 +278,8 @@ def emit(name, steps, build, delays=None):
         pres = [i for i, st_ in enumerate(sets) if kk in st_]
         if pres != list(range(pres[0], pres[-1] + 1)):
             print(f"[{name}] REAPPEARS steps {pres}: {kk[:90]}", file=sys.stderr)
-    out = f"{ROOT}/deck/images/{name}.svg"
+    os.makedirs(f"{HERE}/out", exist_ok=True)
+    out = f"{HERE}/out/{name}.svg"
     r = subprocess.run([sys.executable, MERGE, out] + files, check=True, capture_output=True, text=True)
     sys.stderr.write(r.stderr)
     _delays_beyond_tiers(out)

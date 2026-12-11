@@ -3,14 +3,13 @@ import math, os, subprocess, sys
 INK, MUTED, SUBTLE, BG, BGM, RULE = "#141110", "#66615e", "#a19c98", "#ffffff", "#f5f4f2", "#e4e1de"
 MARK, GOOD, GOODP, BRAND, BRANDINK, BRANDP, BAD, BADP, VEND, VENDP = (
     "#0b62b0", "#0b6b4f", "#e6f7f0", "#ff8001", "#a14a00", "#fff1e0", "#9e1f26", "#fcefef", "#4a55c8", "#eceefc")
-# SLIDE_ENGINE and AGENT_MARKETPLACE: the two checkouts (set them in the shell; no default)
+# SLIDE_ENGINE: the slide-engine checkout (set it in the shell; no default)
 ENGINE = os.environ["SLIDE_ENGINE"]
 MERGE = ENGINE + "/engine/motion-tools/merge_steps.py"
 HERE = os.path.dirname(os.path.abspath(__file__))
-G = os.path.abspath(HERE + "/../../deck/images")
-FIG = G + "/figures"
+FIG = os.path.join(HERE, "out")
 TOK = ENGINE + "/themes/minimal/diagram-tokens.json"
-LINT = os.environ["AGENT_MARKETPLACE"] + "/plugins/diagram/bin/diagram-lint"
+LINT = os.path.abspath(os.path.join(HERE, "../../../../bin/diagram-lint"))
 
 
 class F:

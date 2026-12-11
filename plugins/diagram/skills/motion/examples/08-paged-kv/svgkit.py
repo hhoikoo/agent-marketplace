@@ -3,7 +3,7 @@
 A figure is a list of items. Each item has a step range (at, until), so
 build(k) returns the whole figure as it stands at step k, one element per
 line. write_series() writes fNNa.svg, fNNb.svg ... and calls merge_steps.py,
-which is how docs/motion.md says stepped figures are made.
+which is how the slide engine makes stepped figures.
 
 Colours are the diagram-tokens palette of the minimal theme, so minimal-dark
 maps each onto its dark token. Nothing here uses another colour.

@@ -1,4 +1,4 @@
-"""Paged KV cache, ported from an earlier figure. Tokens -> block table -> scattered pages -> one page -> one cell."""
+"""Paged KV cache. Tokens -> block table -> scattered pages -> one page -> one cell."""
 from svgkit import *
 
 f = Fig()
@@ -61,7 +61,7 @@ f.add(text(916, 196, "⋮", LG, fill=MUTED), at=4)
 f.add(text(1028, 196, "⋮", LG, fill=MUTED), at=4)
 # the brace spans one head row: N tokens x 256 B (K and V, 128 B each) = 4 KiB at N = 16; the whole page is 8 heads, 32 KiB
 f.add(arrow([(832,264),(832,270),(1056,270),(1056,264)], color=MUTED, head=False, extra=' data-d="1.2"'), at=4)
-# the label is the source's three lines; the terms it uses are in the slide caption (slide.md)
+# the label is three lines; the terms it uses are in the slide caption (slide.md)
 f.add(text(944, 296, "N x 256 B", SM, fill=MUTED, italic=True, extra=' data-d="1.2"'), at=4)
 f.add(text(944, 320, "= 4 KiB", SM, fill=MUTED, italic=True, extra=' data-d="1.2"'), at=4)
 f.add(text(944, 344, "at N = 16", SM, fill=MUTED, italic=True, extra=' data-d="1.2"'), at=4)

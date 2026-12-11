@@ -14,7 +14,9 @@ Paths below are relative to this skill's folder, the one that holds this file. T
 
 ## When to use it
 
-A diagram SVG with `data-at` steps (see the diagram skill) and the page's CSS already draw static boxes and step reveals. Use Manim only for:
+A diagram SVG with `data-at` steps (see the diagram skill) and the page's CSS already draw static boxes and step reveals. Use Manim only for the list below. `examples/README.md` lists a worked example for each technique, stepped SVG figures and Manim scenes.
+
+Manim is for:
 
 1. A transition between two states of a figure that CSS cannot do well: parts that move, resize or reshape while others stay.
 2. Continuous or mathematical motion: vector spaces and fields, fluid flow, graphs and plots, transformer attention, elliptic curve point addition, lattice bases with short vectors and noise.
