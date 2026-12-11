@@ -1,0 +1,4 @@
+/* paged-kv: the key line under the figure explains N, 256 B and KiB, so it arrives after the brace label has landed.
+   The brace starts at 1.2 s (data-d), draws for one --m-draw and its label fades in over --m-fade: done by about 2.35 s.
+   The caption adds its own --m-exit to this delay: 3 x --m-draw + --m-emph + --m-exit = 2.77 s. Going back it leaves at once. */
+section.paged-kv:not([data-motion-dir="back"]) p.cap[data-at="4"] { --d-extra: calc(var(--m-draw) * 3 + var(--m-emph)); }
