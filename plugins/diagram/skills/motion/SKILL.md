@@ -74,7 +74,7 @@ The style object gives:
 - Math: `S.axes` (with 14 px tick numbers), `S.plain_axes` (axis lines and italic names only), `S.plane` and `S.grid` (1 px rule-coloured lines), `S.curve` (a graph on axes), `S.param_curve`, `S.vector` and `S.arrow_path` (the diagram skill's arrowhead), `S.point` (a named point: open ring, or filled), `S.dot` (a lattice or grid dot), `S.field` (a vector field), `S.dashed`, `S.clear_under(dots, *labels)`, which removes the dots a label would cover, and `S.clip_lines(lines, x_range, y_range)`, which clips a transformed grid to a region so no line runs past the frame.
 - Figures: `S.load_figure(svg)`. `fig.steps()` groups parts by `data-at`, `fig.state(k)` is the figure at step k, `fig["id"]` is one part, `fig.point(x, y)` maps SVG coordinates into the scene. `S.morph(a, b)` and `hs.reveal(scene, fig)` are the built-in transitions.
 
-`examples/` has scenes to start from: `ec_add.py` (elliptic curve point addition, then Q sliding along the curve), `lattice.py` (a long basis reduced to a short one, then a lattice point hidden under noise) and `field.py` (a vector field and a particle that follows it).
+`examples/README.md` lists a worked example for each technique, Manim scenes and stepped SVG figures. Scenes to start from: `ec_add.py` (elliptic curve point addition, then Q sliding along the curve), `lattice.py` (a long basis reduced to a short one, then a lattice point hidden under noise) and `field.py` (a vector field and a particle that follows it).
 
 ## Rules a scene keeps
 

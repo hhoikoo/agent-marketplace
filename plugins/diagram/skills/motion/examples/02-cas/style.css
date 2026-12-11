@@ -1,0 +1,24 @@
+/* move 1: "null" at step 2; the offset is from the old place to the new one */
+section[data-step="2"]:not([data-motion-dir="back"]) [data-move~="1"] { transition-duration: 0s; transition-delay: 0s; }
+section[data-step="2"]:not([data-motion-dir="back"]) [data-move~="1"][data-at="2"] { animation: move-1 var(--m-move) var(--ease-move) .7s both; }
+@keyframes move-1 { from { transform: translate(-210px, 0px); } to { transform: none; } }
+/* move 2: "a" at step 2; the offset is from the old place to the new one */
+section[data-step="2"]:not([data-motion-dir="back"]) [data-move~="2"] { transition-duration: 0s; transition-delay: 0s; }
+section[data-step="2"]:not([data-motion-dir="back"]) [data-move~="2"][data-at="2"] { animation: move-2 var(--m-move) var(--ease-move) 1.2s both; }
+@keyframes move-2 { from { transform: translate(0px, 160px); } to { transform: none; } }
+/* move 3: "tail" at step 3; the offset is from the old place to the new one */
+section[data-step="3"]:not([data-motion-dir="back"]) [data-move~="3"] { transition-duration: 0s; transition-delay: 0s; }
+section[data-step="3"]:not([data-motion-dir="back"]) [data-move~="3"][data-at="3"] { animation: move-3 var(--m-move) var(--ease-move) .7s both; }
+@keyframes move-3 { from { transform: translate(-210px, 0px); } to { transform: none; } }
+/* move 4: "null" at step 4; the offset is from the old place to the new one */
+section[data-step="4"]:not([data-motion-dir="back"]) [data-move~="4"] { transition-duration: 0s; transition-delay: 0s; }
+section[data-step="4"]:not([data-motion-dir="back"]) [data-move~="4"][data-at="4"] { animation: move-4 var(--m-move) var(--ease-move) .7s both; }
+@keyframes move-4 { from { transform: translate(-220px, 0px); } to { transform: none; } }
+/* move 5: "tail" at step 4; the offset is from the old place to the new one */
+section[data-step="4"]:not([data-motion-dir="back"]) [data-move~="5"] { transition-duration: 0s; transition-delay: 0s; }
+section[data-step="4"]:not([data-motion-dir="back"]) [data-move~="5"][data-at="4"] { animation: move-5 var(--m-move) var(--ease-move) calc(2 * var(--m-move) + var(--m-draw) + .2s) both; }
+@keyframes move-5 { from { transform: translate(-210px, 0px); } to { transform: none; } }
+/* move 6: "b" at step 4; the offset is from the old place to the new one */
+section[data-step="4"]:not([data-motion-dir="back"]) [data-move~="6"] { transition-duration: 0s; transition-delay: 0s; }
+section[data-step="4"]:not([data-motion-dir="back"]) [data-move~="6"][data-at="4"] { animation: move-6 var(--m-move) var(--ease-move) 1.2s both; }
+@keyframes move-6 { from { transform: translate(0px, 160px); } to { transform: none; } }

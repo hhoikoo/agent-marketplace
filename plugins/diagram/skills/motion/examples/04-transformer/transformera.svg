@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 430" font-family="Pretendard, 'Apple SD Gothic Neo', sans-serif">
+<defs>
+<marker id="ah_66615e" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#66615e"/></marker>
+</defs>
+<rect x="0" y="0" width="1000" height="430" fill="#ffffff"/>
+<text x="56" y="104" font-size="15.56" text-anchor="middle" fill="#66615e" font-style="italic">tokens</text>
+<rect x="16" y="124" width="80" height="52" rx="6" fill="#ffffff" stroke="#141110" stroke-width="2"/>
+<rect x="16" y="199" width="80" height="52" rx="6" fill="#ffffff" stroke="#141110" stroke-width="2"/>
+<rect x="16" y="274" width="80" height="52" rx="6" fill="#ffffff" stroke="#141110" stroke-width="2"/>
+<text x="56" y="156.2" font-size="17.78" text-anchor="middle" fill="#141110">The</text>
+<text x="56" y="231.2" font-size="17.78" text-anchor="middle" fill="#141110">cat</text>
+<text x="56" y="306.2" font-size="17.78" text-anchor="middle" fill="#141110">sat</text>
+</svg>

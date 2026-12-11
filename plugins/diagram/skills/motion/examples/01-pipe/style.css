@@ -1,0 +1,48 @@
+/* move 1: "EX" at step 4; the offset is from the old place to the new one */
+section[data-step="4"]:not([data-motion-dir="back"]) [data-move~="1"] { transition-duration: 0s; transition-delay: 0s; }
+section[data-step="4"]:not([data-motion-dir="back"]) [data-move~="1"][data-at="4"] { animation: move-1 var(--m-move) var(--ease-move) .7s both; }
+@keyframes move-1 { from { transform: translate(-80px, 0px); } to { transform: none; } }
+/* move 2: "MEM" at step 4; the offset is from the old place to the new one */
+section[data-step="4"]:not([data-motion-dir="back"]) [data-move~="2"] { transition-duration: 0s; transition-delay: 0s; }
+section[data-step="4"]:not([data-motion-dir="back"]) [data-move~="2"][data-at="4"] { animation: move-2 var(--m-move) var(--ease-move) .7s both; }
+@keyframes move-2 { from { transform: translate(-80px, 0px); } to { transform: none; } }
+/* move 3: "WB" at step 4; the offset is from the old place to the new one */
+section[data-step="4"]:not([data-motion-dir="back"]) [data-move~="3"] { transition-duration: 0s; transition-delay: 0s; }
+section[data-step="4"]:not([data-motion-dir="back"]) [data-move~="3"][data-at="4"] { animation: move-3 var(--m-move) var(--ease-move) .7s both; }
+@keyframes move-3 { from { transform: translate(-80px, 0px); } to { transform: none; } }
+/* move 4: "ID" at step 4; the offset is from the old place to the new one */
+section[data-step="4"]:not([data-motion-dir="back"]) [data-move~="4"] { transition-duration: 0s; transition-delay: 0s; }
+section[data-step="4"]:not([data-motion-dir="back"]) [data-move~="4"][data-at="4"] { animation: move-4 var(--m-move) var(--ease-move) .7s both; }
+@keyframes move-4 { from { transform: translate(-80px, 0px); } to { transform: none; } }
+/* move 5: "EX" at step 4; the offset is from the old place to the new one */
+section[data-step="4"]:not([data-motion-dir="back"]) [data-move~="5"] { transition-duration: 0s; transition-delay: 0s; }
+section[data-step="4"]:not([data-motion-dir="back"]) [data-move~="5"][data-at="4"] { animation: move-5 var(--m-move) var(--ease-move) .7s both; }
+@keyframes move-5 { from { transform: translate(-80px, 0px); } to { transform: none; } }
+/* move 6: "MEM" at step 4; the offset is from the old place to the new one */
+section[data-step="4"]:not([data-motion-dir="back"]) [data-move~="6"] { transition-duration: 0s; transition-delay: 0s; }
+section[data-step="4"]:not([data-motion-dir="back"]) [data-move~="6"][data-at="4"] { animation: move-6 var(--m-move) var(--ease-move) .7s both; }
+@keyframes move-6 { from { transform: translate(-80px, 0px); } to { transform: none; } }
+/* move 7: "WB" at step 4; the offset is from the old place to the new one */
+section[data-step="4"]:not([data-motion-dir="back"]) [data-move~="7"] { transition-duration: 0s; transition-delay: 0s; }
+section[data-step="4"]:not([data-motion-dir="back"]) [data-move~="7"][data-at="4"] { animation: move-7 var(--m-move) var(--ease-move) .7s both; }
+@keyframes move-7 { from { transform: translate(-80px, 0px); } to { transform: none; } }
+/* move 8: "IF" at step 4; the offset is from the old place to the new one */
+section[data-step="4"]:not([data-motion-dir="back"]) [data-move~="8"] { transition-duration: 0s; transition-delay: 0s; }
+section[data-step="4"]:not([data-motion-dir="back"]) [data-move~="8"][data-at="4"] { animation: move-8 var(--m-move) var(--ease-move) .7s both; }
+@keyframes move-8 { from { transform: translate(-80px, 0px); } to { transform: none; } }
+/* move 9: "ID" at step 4; the offset is from the old place to the new one */
+section[data-step="4"]:not([data-motion-dir="back"]) [data-move~="9"] { transition-duration: 0s; transition-delay: 0s; }
+section[data-step="4"]:not([data-motion-dir="back"]) [data-move~="9"][data-at="4"] { animation: move-9 var(--m-move) var(--ease-move) .7s both; }
+@keyframes move-9 { from { transform: translate(-80px, 0px); } to { transform: none; } }
+/* move 10: "EX" at step 4; the offset is from the old place to the new one */
+section[data-step="4"]:not([data-motion-dir="back"]) [data-move~="10"] { transition-duration: 0s; transition-delay: 0s; }
+section[data-step="4"]:not([data-motion-dir="back"]) [data-move~="10"][data-at="4"] { animation: move-10 var(--m-move) var(--ease-move) .7s both; }
+@keyframes move-10 { from { transform: translate(-80px, 0px); } to { transform: none; } }
+/* move 11: "MEM" at step 4; the offset is from the old place to the new one */
+section[data-step="4"]:not([data-motion-dir="back"]) [data-move~="11"] { transition-duration: 0s; transition-delay: 0s; }
+section[data-step="4"]:not([data-motion-dir="back"]) [data-move~="11"][data-at="4"] { animation: move-11 var(--m-move) var(--ease-move) .7s both; }
+@keyframes move-11 { from { transform: translate(-80px, 0px); } to { transform: none; } }
+/* move 12: "WB" at step 4; the offset is from the old place to the new one */
+section[data-step="4"]:not([data-motion-dir="back"]) [data-move~="12"] { transition-duration: 0s; transition-delay: 0s; }
+section[data-step="4"]:not([data-motion-dir="back"]) [data-move~="12"][data-at="4"] { animation: move-12 var(--m-move) var(--ease-move) .7s both; }
+@keyframes move-12 { from { transform: translate(-80px, 0px); } to { transform: none; } }

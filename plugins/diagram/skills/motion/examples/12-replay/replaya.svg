@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 440" font-family="Pretendard, 'Apple SD Gothic Neo', sans-serif">
+<defs></defs>
+<rect x="0" y="0" width="1120" height="440" fill="#ffffff"/>
+<rect x="100" y="120" width="180" height="200" rx="6" fill="#f5f4f2" stroke="#141110" stroke-width="2" stroke-linejoin="round"/>
+<text x="190" y="220" font-size="22.22" font-weight="700" text-anchor="middle" fill="#141110" dominant-baseline="central">client</text>
+<rect x="840" y="120" width="180" height="200" rx="6" fill="#f5f4f2" stroke="#141110" stroke-width="2" stroke-linejoin="round"/>
+<text x="930" y="220" font-size="22.22" font-weight="700" text-anchor="middle" fill="#141110" dominant-baseline="central">server</text>
+</svg>

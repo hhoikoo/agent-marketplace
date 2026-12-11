@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 430" width="1000" height="430" font-family="Pretendard, 'Apple SD Gothic Neo', sans-serif">
+<defs><marker id="a141110" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#141110"/></marker><marker id="a0b62b0" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0b62b0"/></marker></defs>
+<rect x="0" y="0" width="1000" height="430" fill="#ffffff"/>
+<rect x="14.3" y="42.9" width="100" height="50" rx="6" fill="#f5f4f2" stroke="#141110" stroke-width="2" stroke-linejoin="round"/>
+<text x="64.3" y="74.1" font-size="20" text-anchor="middle" fill="#141110">16 tokens</text>
+<rect x="121.4" y="42.9" width="100" height="50" rx="6" fill="#f5f4f2" stroke="#141110" stroke-width="2" stroke-linejoin="round"/>
+<text x="171.4" y="74.1" font-size="20" text-anchor="middle" fill="#141110">16 tokens</text>
+<text x="253.6" y="76.8" font-size="22.22" text-anchor="middle" fill="#66615e">…</text>
+<text x="14.3" y="32.1" font-size="17.78" text-anchor="start" fill="#66615e" font-style="italic">request tokens</text>
+</svg>

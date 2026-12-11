@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 440" font-family="Pretendard, 'Apple SD Gothic Neo', sans-serif">
+<defs></defs>
+<rect x="0" y="0" width="1120" height="440" fill="#ffffff"/>
+<text x="318" y="28" font-size="20" font-weight="400" font-family="D2Coding, Consolas, monospace" text-anchor="middle" fill="#66615e" dominant-baseline="central">1</text>
+<text x="398" y="28" font-size="20" font-weight="400" font-family="D2Coding, Consolas, monospace" text-anchor="middle" fill="#66615e" dominant-baseline="central">2</text>
+<text x="478" y="28" font-size="20" font-weight="400" font-family="D2Coding, Consolas, monospace" text-anchor="middle" fill="#66615e" dominant-baseline="central">3</text>
+<text x="558" y="28" font-size="20" font-weight="400" font-family="D2Coding, Consolas, monospace" text-anchor="middle" fill="#66615e" dominant-baseline="central">4</text>
+<text x="638" y="28" font-size="20" font-weight="400" font-family="D2Coding, Consolas, monospace" text-anchor="middle" fill="#66615e" dominant-baseline="central">5</text>
+<text x="718" y="28" font-size="20" font-weight="400" font-family="D2Coding, Consolas, monospace" text-anchor="middle" fill="#66615e" dominant-baseline="central">6</text>
+<text x="798" y="28" font-size="20" font-weight="400" font-family="D2Coding, Consolas, monospace" text-anchor="middle" fill="#66615e" dominant-baseline="central">7</text>
+<text x="878" y="28" font-size="20" font-weight="400" font-family="D2Coding, Consolas, monospace" text-anchor="middle" fill="#66615e" dominant-baseline="central">8</text>
+<text x="958" y="28" font-size="20" font-weight="400" font-family="D2Coding, Consolas, monospace" text-anchor="middle" fill="#66615e" dominant-baseline="central">9</text>
+<text x="256" y="28" font-size="20" font-weight="400" font-style="italic" text-anchor="end" fill="#66615e" dominant-baseline="central">cycle</text>
+<text x="256" y="90" font-size="20" font-weight="400" font-family="D2Coding, Consolas, monospace" text-anchor="end" fill="#141110" dominant-baseline="central">lw  r1, 0(r2)</text>
+<text x="256" y="170" font-size="20" font-weight="400" font-family="D2Coding, Consolas, monospace" text-anchor="end" fill="#141110" dominant-baseline="central">add r3, r1, r4</text>
+<text x="256" y="250" font-size="20" font-weight="400" font-family="D2Coding, Consolas, monospace" text-anchor="end" fill="#141110" dominant-baseline="central">sub r5, r3, r6</text>
+<text x="256" y="330" font-size="20" font-weight="400" font-family="D2Coding, Consolas, monospace" text-anchor="end" fill="#141110" dominant-baseline="central">or  r7, r8, r9</text>
+<rect x="280" y="64" width="76" height="52" rx="6" fill="#ffffff" stroke="#141110" stroke-width="2" stroke-linejoin="round"/>
+<text x="318" y="90" font-size="17.78" font-weight="400" font-family="D2Coding, Consolas, monospace" text-anchor="middle" fill="#141110" dominant-baseline="central">IF</text>
+<rect x="360" y="64" width="76" height="52" rx="6" fill="#ffffff" stroke="#141110" stroke-width="2" stroke-linejoin="round"/>
+<text x="398" y="90" font-size="17.78" font-weight="400" font-family="D2Coding, Consolas, monospace" text-anchor="middle" fill="#141110" dominant-baseline="central">ID</text>
+<rect x="440" y="64" width="76" height="52" rx="6" fill="#ffffff" stroke="#141110" stroke-width="2" stroke-linejoin="round"/>
+<text x="478" y="90" font-size="17.78" font-weight="400" font-family="D2Coding, Consolas, monospace" text-anchor="middle" fill="#141110" dominant-baseline="central">EX</text>
+<rect x="520" y="64" width="76" height="52" rx="6" fill="#ffffff" stroke="#141110" stroke-width="2" stroke-linejoin="round"/>
+<text x="558" y="90" font-size="17.78" font-weight="400" font-family="D2Coding, Consolas, monospace" text-anchor="middle" fill="#141110" dominant-baseline="central">MEM</text>
+<rect x="600" y="64" width="76" height="52" rx="6" fill="#ffffff" stroke="#141110" stroke-width="2" stroke-linejoin="round"/>
+<text x="638" y="90" font-size="17.78" font-weight="400" font-family="D2Coding, Consolas, monospace" text-anchor="middle" fill="#141110" dominant-baseline="central">WB</text>
+<rect x="360" y="144" width="76" height="52" rx="6" fill="#ffffff" stroke="#141110" stroke-width="2" stroke-linejoin="round"/>
+<text x="398" y="170" font-size="17.78" font-weight="400" font-family="D2Coding, Consolas, monospace" text-anchor="middle" fill="#141110" dominant-baseline="central">IF</text>
+<rect x="440" y="144" width="76" height="52" rx="6" fill="#ffffff" stroke="#141110" stroke-width="2" stroke-linejoin="round"/>
+<text x="478" y="170" font-size="17.78" font-weight="400" font-family="D2Coding, Consolas, monospace" text-anchor="middle" fill="#141110" dominant-baseline="central">ID</text>
+<rect x="600" y="144" width="76" height="52" rx="6" fill="#ffffff" stroke="#141110" stroke-width="2" data-key="p1EX" stroke-linejoin="round"/>
+<text x="638" y="170" font-size="17.78" font-weight="400" font-family="D2Coding, Consolas, monospace" text-anchor="middle" fill="#141110" dominant-baseline="central">EX</text>
+<rect x="680" y="144" width="76" height="52" rx="6" fill="#ffffff" stroke="#141110" stroke-width="2" data-key="p1MEM" stroke-linejoin="round"/>
+<text x="718" y="170" font-size="17.78" font-weight="400" font-family="D2Coding, Consolas, monospace" text-anchor="middle" fill="#141110" dominant-baseline="central">MEM</text>
+<rect x="760" y="144" width="76" height="52" rx="6" fill="#ffffff" stroke="#141110" stroke-width="2" data-key="p1WB" stroke-linejoin="round"/>
+<text x="798" y="170" font-size="17.78" font-weight="400" font-family="D2Coding, Consolas, monospace" text-anchor="middle" fill="#141110" dominant-baseline="central">WB</text>
+<rect x="440" y="224" width="76" height="52" rx="6" fill="#ffffff" stroke="#141110" stroke-width="2" stroke-linejoin="round"/>
+<text x="478" y="250" font-size="17.78" font-weight="400" font-family="D2Coding, Consolas, monospace" text-anchor="middle" fill="#141110" dominant-baseline="central">IF</text>
+<rect x="600" y="224" width="76" height="52" rx="6" fill="#ffffff" stroke="#141110" stroke-width="2" data-key="p2ID" stroke-linejoin="round"/>
+<text x="638" y="250" font-size="17.78" font-weight="400" font-family="D2Coding, Consolas, monospace" text-anchor="middle" fill="#141110" dominant-baseline="central">ID</text>
+<rect x="680" y="224" width="76" height="52" rx="6" fill="#ffffff" stroke="#141110" stroke-width="2" data-key="p2EX" stroke-linejoin="round"/>
+<text x="718" y="250" font-size="17.78" font-weight="400" font-family="D2Coding, Consolas, monospace" text-anchor="middle" fill="#141110" dominant-baseline="central">EX</text>
+<rect x="760" y="224" width="76" height="52" rx="6" fill="#ffffff" stroke="#141110" stroke-width="2" data-key="p2MEM" stroke-linejoin="round"/>
+<text x="798" y="250" font-size="17.78" font-weight="400" font-family="D2Coding, Consolas, monospace" text-anchor="middle" fill="#141110" dominant-baseline="central">MEM</text>
+<rect x="840" y="224" width="76" height="52" rx="6" fill="#ffffff" stroke="#141110" stroke-width="2" data-key="p2WB" stroke-linejoin="round"/>
+<text x="878" y="250" font-size="17.78" font-weight="400" font-family="D2Coding, Consolas, monospace" text-anchor="middle" fill="#141110" dominant-baseline="central">WB</text>
+<rect x="600" y="304" width="76" height="52" rx="6" fill="#ffffff" stroke="#141110" stroke-width="2" data-key="p3IF" stroke-linejoin="round"/>
+<text x="638" y="330" font-size="17.78" font-weight="400" font-family="D2Coding, Consolas, monospace" text-anchor="middle" fill="#141110" dominant-baseline="central">IF</text>
+<rect x="680" y="304" width="76" height="52" rx="6" fill="#ffffff" stroke="#141110" stroke-width="2" data-key="p3ID" stroke-linejoin="round"/>
+<text x="718" y="330" font-size="17.78" font-weight="400" font-family="D2Coding, Consolas, monospace" text-anchor="middle" fill="#141110" dominant-baseline="central">ID</text>
+<rect x="760" y="304" width="76" height="52" rx="6" fill="#ffffff" stroke="#141110" stroke-width="2" data-key="p3EX" stroke-linejoin="round"/>
+<text x="798" y="330" font-size="17.78" font-weight="400" font-family="D2Coding, Consolas, monospace" text-anchor="middle" fill="#141110" dominant-baseline="central">EX</text>
+<rect x="840" y="304" width="76" height="52" rx="6" fill="#ffffff" stroke="#141110" stroke-width="2" data-key="p3MEM" stroke-linejoin="round"/>
+<text x="878" y="330" font-size="17.78" font-weight="400" font-family="D2Coding, Consolas, monospace" text-anchor="middle" fill="#141110" dominant-baseline="central">MEM</text>
+<rect x="920" y="304" width="76" height="52" rx="6" fill="#ffffff" stroke="#141110" stroke-width="2" data-key="p3WB" stroke-linejoin="round"/>
+<text x="958" y="330" font-size="17.78" font-weight="400" font-family="D2Coding, Consolas, monospace" text-anchor="middle" fill="#141110" dominant-baseline="central">WB</text>
+<rect data-d="1.75" x="520" y="144" width="76" height="52" rx="6" fill="#ffffff" stroke="#0b62b0" stroke-width="2" stroke-dasharray="6 4" stroke-linejoin="round"/>
+<text data-d="1.75" x="558" y="170" font-size="17.78" font-weight="700" font-family="D2Coding, Consolas, monospace" text-anchor="middle" fill="#0b62b0" dominant-baseline="central">ID</text>
+<rect data-d="1.75" x="520" y="224" width="76" height="52" rx="6" fill="#ffffff" stroke="#0b62b0" stroke-width="2" stroke-dasharray="6 4" stroke-linejoin="round"/>
+<text data-d="1.75" x="558" y="250" font-size="17.78" font-weight="700" font-family="D2Coding, Consolas, monospace" text-anchor="middle" fill="#0b62b0" dominant-baseline="central">IF</text>
+<text data-d="2.3" class="cap" x="560" y="412" font-size="20" font-weight="400" font-style="italic" text-anchor="middle" fill="#0b62b0" dominant-baseline="central">add stalls; sub and or follow</text>
+</svg>

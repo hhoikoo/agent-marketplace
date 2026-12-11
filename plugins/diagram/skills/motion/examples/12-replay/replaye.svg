@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 440" font-family="Pretendard, 'Apple SD Gothic Neo', sans-serif">
+<defs><marker id="a-ink" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#141110"/></marker><marker id="a-blue" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0b62b0"/></marker></defs>
+<rect x="0" y="0" width="1120" height="440" fill="#ffffff"/>
+<rect x="100" y="120" width="180" height="200" rx="6" fill="#f5f4f2" stroke="#141110" stroke-width="2" stroke-linejoin="round"/>
+<text x="190" y="220" font-size="22.22" font-weight="700" text-anchor="middle" fill="#141110" dominant-baseline="central">client</text>
+<rect x="840" y="120" width="180" height="200" rx="6" fill="#f5f4f2" stroke="#141110" stroke-width="2" stroke-linejoin="round"/>
+<text x="930" y="220" font-size="22.22" font-weight="700" text-anchor="middle" fill="#141110" dominant-baseline="central">server</text>
+<path data-replay="2" d="M280,190 L835.5,190" fill="none" stroke="#0b62b0" stroke-width="3" stroke-linejoin="round" marker-end="url(#a-blue)"/>
+<text x="560" y="164" font-size="20" font-weight="400" font-family="D2Coding, Consolas, monospace" text-anchor="middle" fill="#0b62b0" dominant-baseline="central">request, id 7</text>
+<text x="560" y="218" font-size="20" font-weight="400" font-style="italic" text-anchor="middle" fill="#0b62b0" dominant-baseline="central">sent again</text>
+<path d="M840,290 L284.5,290" fill="none" stroke="#141110" stroke-width="3" stroke-linejoin="round" marker-end="url(#a-ink)"/>
+<text x="560" y="264" font-size="20" font-weight="400" font-family="D2Coding, Consolas, monospace" text-anchor="middle" fill="#141110" dominant-baseline="central">reply, id 7</text>
+<text data-d="1.6" class="cap" x="560" y="400" font-size="20" font-weight="400" font-style="italic" text-anchor="middle" fill="#66615e" dominant-baseline="central">server replies once</text>
+</svg>
