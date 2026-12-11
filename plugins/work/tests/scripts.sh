@@ -351,10 +351,34 @@ hc label "$rbw" "work.parent=$rbs2" >/dev/null
 sleep 4
 check "successor change: the second target hears it too" eq "$(notes "$rbs2" "$rbw" tsp-rbw 'is blocked')" 1
 hc kill "$rbw" >/dev/null 2>&1
+# A worker that blocks, works, then blocks again: the successor hears both blocks, and the relay screen shows no sed error.
+hc kill "$rbr" >/dev/null 2>&1 # the earlier relay would also relay this worker; one relay at a time is the real setup
+cat >"$tmp/reblocker.sh" <<'EOS'
+#!/usr/bin/env bash
+printf '\033]7501;state=idle\007'
+sleep 4
+printf '\033]7501;state=blocked\007'
+sleep 8
+printf '\033]7501;state=working\007'
+sleep 16
+printf '\033]7501;state=blocked\007'
+exec sleep 600
+EOS
+chmod +x "$tmp/reblocker.sh"
+rr=$(mk tsp-rr -- sleep 600)
+rrs=$(mk tsp-rrs -- sleep 600)
+rrw=$(hc run --bg --keep --parent "$rr" --outlive-parent --label "work.parent=$rrs" --name tsp-rrw -- "$tmp/reblocker.sh" | jq -r .address); echo "$rrw" >>"$made"
+hc kill "$rr" >/dev/null 2>&1
+rrr=$(hc run --bg --rm --no-parent --no-notify --outlive-parent --name tsp-rrrelay --label work.role=relay -- env RELAY_POLL=1 RELAY_IDLE=30 "$skills/spawn/scripts/relay-notes.sh" | jq -r .address); echo "$rrr" >>"$made"
+sleep 40 # each relay poll walks every live terminal, so the working window must outlast a slow poll
+check "re-block: the successor gets exactly 2 blocked notes for one worker" eq "$(notes "$rrs" "$rrw" tsp-rrw 'is blocked')" 2
+check "re-block: the relay screen shows no sed error" bash -c "! hc read '$rrr' --lines 0 | grep -qi 'sed\\|unused label'"
+hc kill "$rrw" >/dev/null 2>&1
+hc kill "$rrr" >/dev/null 2>&1
 # The relay ends by itself RELAY_IDLE seconds after the last adopted child is gone; the adopted children of the earlier checks go first.
 for t in $g1 $g2 $rc2; do hc kill "$t" >/dev/null 2>&1; done
 rbi=$(hc run --bg --rm --no-parent --no-notify --outlive-parent --name tsp-rbidle --label work.role=relay -- env RELAY_POLL=1 RELAY_IDLE=3 "$skills/spawn/scripts/relay-notes.sh" | jq -r .address); echo "$rbi" >>"$made"
-check "relay: ends after RELAY_IDLE with no adopted child live (each poll walks every terminal, so allow time)" bash -c "for _ in \$(seq 1 40); do hc get '$rbi' --json 2>/dev/null | jq -e '.state == \"live\"' >/dev/null || exit 0; sleep 1; done; exit 1"
+check "relay: ends after RELAY_IDLE with no adopted child live (each poll walks every terminal, so allow time)" bash -c "for _ in \$(seq 1 90); do hc get '$rbi' --json 2>/dev/null | jq -e '.state == \"live\"' >/dev/null || exit 0; sleep 1; done; exit 1"
 hc kill "$rbr" >/dev/null 2>&1
 # A parent renames its child without a restart; the label is what the agents list and a successor read.
 "$skills/spawn/scripts/label-self.sh" --terminal "$pc2" renamed-again >/dev/null 2>&1

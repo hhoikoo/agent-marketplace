@@ -23,7 +23,7 @@ while :; do
       live:blocked) kind="is blocked" key="$t:blocked:$wp" ;;
       live:error) kind="hit an error" key="$t:error:$wp" ;;
       finished:*) [[ $relayed != exit ]] || continue; kind="exited ($reason, code $code)" key="$t:exit:$wp" ;;
-      live:*) seen=$(sed -E ":a;s/ $t:[a-z]+:[^ ]+ / /;ta" <<<"$seen"); continue ;; # it moved on: a later block is news again
+      live:*) ns=" "; for k in $seen; do [[ $k == "$t:"* ]] || ns+="$k "; done; seen=$ns; continue ;; # it moved on: a later block is news again (plain bash: macOS sed reads a label after ":")
       *) continue ;;
     esac
     [[ $seen != *" $key "* ]] || continue
