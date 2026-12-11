@@ -297,6 +297,28 @@ check "replace: a child that dies with the replaced terminal is warned about" gr
 hc kill "$pc" >/dev/null 2>&1
 sleep 1
 check "replace: after the close, children started with --outlive-parent keep running" bash -c "[[ \$(hc get $g1 --json | jq -r .state) == live && \$(hc get $g2 --json | jq -r .state) == live ]]"
+# hc notes only the parent it recorded, so a relay terminal types an adopted child's blocked and exit notes into the successor.
+cat >"$tmp/blocker.sh" <<'EOS'
+#!/usr/bin/env bash
+printf '\033]7501;state=idle\007'
+sleep 4
+printf '\033]7501;state=blocked\007'
+exec sleep 600
+EOS
+chmod +x "$tmp/blocker.sh"
+rp=$(mk tsp-rparent -- sleep 600)
+rc1=$(hc run --bg --keep --parent "$rp" --outlive-parent --label "work.parent=$rp" --name tsp-rchild -- "$tmp/blocker.sh" | jq -r .address); echo "$rc1" >>"$made"
+out=$(HC_TERMINAL_ID=$rp "$spawn" --replace --template st-dump --env "OUTFILE=$tmp/p5.out" --env X=1 "$tmp/prompt.md" 2>&1)
+rp2=$(pid_of "$out"); [[ -n $rp2 ]] && echo "$rp2" >>"$made"
+hc kill "$rp" >/dev/null 2>&1
+relay=$(for t in $(hc ls --json | jq -r '.terminals[].address'); do hc get "$t" --json | jq -r 'select(.labels["work.role"] == "relay") | .address'; done | head -n1)
+[[ -n $relay ]] && echo "$relay" >>"$made"
+check "replace: a relay terminal is started when children were adopted" test -n "$relay"
+sleep 9
+check "replace: the blocked note of an adopted child reaches the successor" bash -c "hc read $rp2 | grep -q '<hc>$rc1 tsp-rchild is blocked (relayed'"
+hc kill "$rc1" >/dev/null 2>&1
+sleep 5
+check "replace: the exit note of an adopted child reaches the successor" bash -c "hc read $rp2 | grep -q '<hc>$rc1 tsp-rchild exited'"
 # A parent renames its child without a restart; the label is what the agents list and a successor read.
 "$skills/spawn/scripts/label-self.sh" --terminal "$pc2" renamed-again >/dev/null 2>&1
 check "label-self --terminal: renames another session's work.name" eq "$(label "$pc2" work.name)" renamed-again
