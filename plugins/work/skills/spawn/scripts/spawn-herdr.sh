@@ -443,9 +443,13 @@ if [[ $replace -eq 1 ]]; then
   if [[ ${#adopted[@]} -gt 0 ]]; then
     echo "adopted: ${adopted[*]}"
     # hc types a child's blocked, error and exit notes into the parent it recorded at start, which is the terminal about to close. One relay terminal types them into the new parent instead.
-    if ! hc ls --json 2>/dev/null | jq -r '.terminals[].address' | while read -r t; do hc get "$t" --json 2>/dev/null; done | jq -e 'select(.state == "live" and .labels["work.role"] == "relay")' >/dev/null 2>&1; then
-      hc run --bg --keep --no-parent --no-notify --outlive-parent --name work-relay --label work.role=relay -- "$(dirname "${BASH_SOURCE[0]}")/relay-notes.sh" >/dev/null 2>&1 || echo "warning: could not start the note relay; blocked and exit notes for adopted children will not arrive" >&2
+    # Without --keep a relay that loses its program (core restart, SIGTERM) finishes instead of coming back as a shell that still carries the label, and --rm clears it. The check matches the script in argv, not the label alone. A lock directory makes the check and the start one step, so two replaces at once start one relay; if the lock is not free after about 5 seconds the start goes ahead without it.
+    lock=${TMPDIR:-/tmp}/work-relay-start.$(id -u).${HC_SESSION:-default}
+    for _ in $(seq 1 50); do mkdir "$lock" 2>/dev/null && break; sleep 0.1; done
+    if ! hc ls --json 2>/dev/null | jq -r '.terminals[].address' | while read -r t; do hc get "$t" --json 2>/dev/null; done | jq -e 'select(.state == "live" and .labels["work.role"] == "relay" and ((.argv // []) | any(endswith("/relay-notes.sh"))))' >/dev/null 2>&1; then
+      hc run --bg --rm --no-parent --no-notify --outlive-parent --name work-relay --label work.role=relay -- "$(dirname "${BASH_SOURCE[0]}")/relay-notes.sh" >/dev/null 2>&1 || echo "warning: could not start the note relay; blocked and exit notes for adopted children will not arrive" >&2
     fi
+    rmdir "$lock" 2>/dev/null
   fi
   echo "close: hc kill $old"
 fi

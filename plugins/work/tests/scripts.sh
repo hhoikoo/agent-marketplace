@@ -306,19 +306,56 @@ printf '\033]7501;state=blocked\007'
 exec sleep 600
 EOS
 chmod +x "$tmp/blocker.sh"
+# A successor that shows each typed line once (st-dump runs cat, which echoes it a second time).
+printf '#!/usr/bin/env bash\nprintf "\\033]7501;state=idle\\007"\nexec sleep 600\n' >"$tmp/sink.sh" && chmod +x "$tmp/sink.sh"
+template st-sink "$tmp/sink.sh"
+relays() { for t in $(hc ls --all --json | jq -r '.terminals[].address'); do hc get "$t" --json | jq -r 'select(.labels["work.role"] == "relay") | .address'; done | sort; }
+notes() { hc read "$1" --lines 0 | grep -c "<hc>$2 $3 $4"; } # notes <terminal> <child> <name> <kind>: lines on its screen
 rp=$(mk tsp-rparent -- sleep 600)
 rc1=$(hc run --bg --keep --parent "$rp" --outlive-parent --label "work.parent=$rp" --name tsp-rchild -- "$tmp/blocker.sh" | jq -r .address); echo "$rc1" >>"$made"
-out=$(HC_TERMINAL_ID=$rp "$spawn" --replace --template st-dump --env "OUTFILE=$tmp/p5.out" --env X=1 "$tmp/prompt.md" 2>&1)
+for t in $(relays); do hc kill "$t" >/dev/null 2>&1; done # the earlier replace left a relay; this one must start its own
+relays_before=$(relays)
+out=$(HC_TERMINAL_ID=$rp "$spawn" --replace --template st-sink "$tmp/prompt.md" 2>&1)
 rp2=$(pid_of "$out"); [[ -n $rp2 ]] && echo "$rp2" >>"$made"
 hc kill "$rp" >/dev/null 2>&1
-relay=$(for t in $(hc ls --json | jq -r '.terminals[].address'); do hc get "$t" --json | jq -r 'select(.labels["work.role"] == "relay") | .address'; done | head -n1)
+relay=$(comm -13 <(echo "$relays_before") <(relays) | head -n1)
 [[ -n $relay ]] && echo "$relay" >>"$made"
-check "replace: a relay terminal is started when children were adopted" test -n "$relay"
+check "replace: a new relay terminal is started when children were adopted" test -n "$relay"
+check "replace: the relay runs relay-notes.sh and is removed when it ends" bash -c "hc get '$relay' --json | jq -e '.rm == true and .keep == false and (.argv | any(endswith(\"/relay-notes.sh\")))'"
 sleep 9
-check "replace: the blocked note of an adopted child reaches the successor" bash -c "hc read $rp2 | grep -q '<hc>$rc1 tsp-rchild is blocked (relayed'"
+check "replace: the blocked note of an adopted child reaches the successor once" eq "$(notes "$rp2" "$rc1" tsp-rchild 'is blocked')" 1
 hc kill "$rc1" >/dev/null 2>&1
 sleep 5
-check "replace: the exit note of an adopted child reaches the successor" bash -c "hc read $rp2 | grep -q '<hc>$rc1 tsp-rchild exited'"
+check "replace: the exit note of an adopted child reaches the successor once" eq "$(notes "$rp2" "$rc1" tsp-rchild exited)" 1
+check "replace: the delivered exit note is recorded on the child (work.relayed)" bash -c "for _ in 1 2 3 4 5; do [[ \$(hc get $rc1 --json | jq -r '.labels[\"work.relayed\"] // empty') == exit ]] && exit 0; sleep 1; done; exit 1"
+# A second replace while the child is finished and its first relay is still waiting out its idle time: a new relay must not send the exit note again.
+rc2=$(hc run --bg --keep --parent "$rp2" --outlive-parent --label "work.parent=$rp2" --name tsp-rchild2 -- sleep 600 | jq -r .address); echo "$rc2" >>"$made"
+out=$(HC_TERMINAL_ID=$rp2 "$spawn" --replace --template st-sink "$tmp/prompt.md" 2>&1)
+rp3=$(pid_of "$out"); [[ -n $rp3 ]] && echo "$rp3" >>"$made"
+hc kill "$rp2" >/dev/null 2>&1
+sleep 5
+check "second replace: the finished child's exit note is not sent again to the new successor" eq "$(notes "$rp3" "$rc1" tsp-rchild exited)" 0
+# The relay starts only once for two replaces in a row, and a relay that lost its program is not mistaken for a live one.
+check "second replace: at most one relay is live" bash -c "[[ \$(for t in \$(hc ls --json | jq -r '.terminals[].address'); do hc get \$t --json | jq -r 'select(.labels[\"work.role\"] == \"relay\") | .address'; done | wc -l) -le 1 ]]"
+for t in $(relays); do hc kill "$t" >/dev/null 2>&1; done # the next checks run their own relays
+# A successor change while a child stays blocked: the new successor hears about it too (the key includes the target).
+rb=$(mk tsp-rb -- sleep 600)
+rbs1=$(mk tsp-rbs1 -- sleep 600)
+rbs2=$(mk tsp-rbs2 -- sleep 600)
+rbw=$(hc run --bg --keep --parent "$rb" --outlive-parent --label "work.parent=$rbs1" --name tsp-rbw -- "$tmp/blocker.sh" | jq -r .address); echo "$rbw" >>"$made"
+hc kill "$rb" >/dev/null 2>&1
+rbr=$(hc run --bg --rm --no-parent --no-notify --outlive-parent --name tsp-rbrelay --label work.role=relay -- env RELAY_POLL=1 RELAY_IDLE=30 "$skills/spawn/scripts/relay-notes.sh" | jq -r .address); echo "$rbr" >>"$made"
+sleep 8
+check "successor change: the first target hears the blocked note" eq "$(notes "$rbs1" "$rbw" tsp-rbw 'is blocked')" 1
+hc label "$rbw" "work.parent=$rbs2" >/dev/null
+sleep 4
+check "successor change: the second target hears it too" eq "$(notes "$rbs2" "$rbw" tsp-rbw 'is blocked')" 1
+hc kill "$rbw" >/dev/null 2>&1
+# The relay ends by itself RELAY_IDLE seconds after the last adopted child is gone; the adopted children of the earlier checks go first.
+for t in $g1 $g2 $rc2; do hc kill "$t" >/dev/null 2>&1; done
+rbi=$(hc run --bg --rm --no-parent --no-notify --outlive-parent --name tsp-rbidle --label work.role=relay -- env RELAY_POLL=1 RELAY_IDLE=3 "$skills/spawn/scripts/relay-notes.sh" | jq -r .address); echo "$rbi" >>"$made"
+check "relay: ends after RELAY_IDLE with no adopted child live (each poll walks every terminal, so allow time)" bash -c "for _ in \$(seq 1 40); do hc get '$rbi' --json 2>/dev/null | jq -e '.state == \"live\"' >/dev/null || exit 0; sleep 1; done; exit 1"
+hc kill "$rbr" >/dev/null 2>&1
 # A parent renames its child without a restart; the label is what the agents list and a successor read.
 "$skills/spawn/scripts/label-self.sh" --terminal "$pc2" renamed-again >/dev/null 2>&1
 check "label-self --terminal: renames another session's work.name" eq "$(label "$pc2" work.name)" renamed-again
