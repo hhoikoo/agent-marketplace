@@ -1,0 +1,8 @@
+{
+  "name": "agent-marketplace",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./server": "./opencode/server.ts"
+  }
+}

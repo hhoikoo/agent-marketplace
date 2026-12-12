@@ -1,0 +1,5 @@
+{
+  "exclude": ["orchestrate"],
+  "commands": ["grill", "handover", "pr", "spawn"],
+  "server": "opencode/nudge.ts"
+}
