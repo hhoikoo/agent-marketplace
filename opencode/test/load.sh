@@ -24,10 +24,10 @@ export HOME="$scratch/home" XDG_CONFIG_HOME="$scratch/home/.config" XDG_DATA_HOM
 export XDG_STATE_HOME="$scratch/home/.local/state" XDG_CACHE_HOME="$scratch/home/.cache"
 export OPENCODE_DISABLE_CLAUDE_CODE_SKILLS=1
 unset HANDOVER_PERCENT
-mkdir -p "$XDG_CONFIG_HOME/opencode" "$XDG_DATA_HOME" "$XDG_STATE_HOME" "$XDG_CACHE_HOME" "$scratch/proj"
+mkdir -p "$XDG_CONFIG_HOME/opencode/agents" "$XDG_DATA_HOME" "$XDG_STATE_HOME" "$XDG_CACHE_HOME" "$scratch/proj"
 cat >"$XDG_CONFIG_HOME/opencode/opencode.jsonc" <<EOF
 {
-  "plugins": ["$root"],
+  "plugins": [{ "package": "$root", "options": { "omitInstructions": ["reader"] } }],
   "provider": {
     "fake": {
       "npm": "@ai-sdk/openai-compatible",
@@ -37,6 +37,8 @@ cat >"$XDG_CONFIG_HOME/opencode/opencode.jsonc" <<EOF
   }
 }
 EOF
+echo "GLOBAL-INSTRUCTIONS-MARKER" >"$XDG_CONFIG_HOME/opencode/AGENTS.md"
+printf -- '---\ndescription: Test reader\nmode: subagent\n---\nREADER-PROMPT-MARKER\n' >"$XDG_CONFIG_HOME/opencode/agents/reader.md"
 
 "$opencode" serve --port "$serve_port" >"$scratch/serve.log" 2>&1 </dev/null &
 pids+=($!)
@@ -88,7 +90,7 @@ sys.exit(1 if fail else 0)
 EOF
 kill "${pids[0]}" 2>/dev/null
 
-printf '[{"name": "shell", "arguments": {"command": "command -v work-msg slop-lint diagram-lint"}}]\n' >"$scratch/calls.json"
+printf '[{"name": "shell", "arguments": {"command": "command -v work-msg slop-lint diagram-lint"}}, {"name": "subagent", "arguments": {"agent": "reader", "description": "read", "prompt": "read"}}]\n' >"$scratch/calls.json"
 FAKE_PROMPT_TOKENS=50000 python3 -I "$here/fake-openai.py" "$fake_port" "$scratch/requests.jsonl" "$scratch/calls.json" >/dev/null 2>&1 &
 pids+=($!)
 disown
@@ -104,7 +106,10 @@ python3 -I - "$root" "$scratch/requests.jsonl" <<'EOF' || fail=1
 import json, sys
 root, path = sys.argv[1], sys.argv[2]
 requests = [json.loads(line)["body"] for line in open(path)]
-main = [r for r in requests if any(m["role"] == "user" and "hi" == m["content"] for m in r.get("messages", []) if isinstance(m.get("content"), str))]
+def system_of(r):
+    return " ".join(m["content"] for m in r["messages"] if m["role"] == "system" and isinstance(m["content"], str))
+reader = [r for r in requests if "READER-PROMPT-MARKER" in system_of(r)]
+main = [r for r in requests if r not in reader and any(m["role"] == "user" and "hi" == m["content"] for m in r.get("messages", []) if isinstance(m.get("content"), str))]
 fail = False
 def check(ok, what):
     global fail
@@ -116,7 +121,9 @@ for name in ("slop-check", "handover", "prose-rules"):
 tool_out = " ".join(m["content"] if isinstance(m["content"], str) else json.dumps(m["content"]) for r in requests for m in r.get("messages", []) if m["role"] == "tool")
 for tool, plugin in (("work-msg", "work"), ("slop-lint", "writing"), ("diagram-lint", "diagram")):
     check(f"{root}/plugins/{plugin}/bin/{tool}" in tool_out, f"{tool} is on PATH from the plugin")
-nudges = [r for r in requests if "handover skill" in json.dumps(r.get("messages", [])[-1:])]
+check(bool(main) and all("GLOBAL-INSTRUCTIONS-MARKER" in system_of(r) for r in main), "the main session gets AGENTS.md")
+check(bool(reader) and not any("GLOBAL-INSTRUCTIONS-MARKER" in system_of(r) for r in reader), "an agent named in omitInstructions does not")
+nudges = [r for r in main if "handover skill" in json.dumps(r.get("messages", [])[-1:])]
 check(len(nudges) == 1, f"one handover nudge at 50% context (saw {len(nudges)})")
 sys.exit(1 if fail else 0)
 EOF

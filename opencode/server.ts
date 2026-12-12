@@ -1,6 +1,7 @@
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { dirname } from 'node:path'
 import { commandPrompt, loadCatalog, withPath } from './loader.ts'
+import { setup as omitInstructions } from './omit-instructions.ts'
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
 
@@ -42,6 +43,8 @@ export default {
         event.env.PATH = withPath(event.env.PATH ?? process.env.PATH, catalog.bins)
       })
     }
+
+    await omitInstructions(ctx)
 
     const cleanups: Array<() => void> = []
     for (const file of catalog.servers) {

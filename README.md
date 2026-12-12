@@ -47,7 +47,7 @@ opencode 2.x loads the whole repo as one plugin package (`package.json` at the r
 opencode plugin add 'github:hhoikoo/agent-marketplace#main'
 ```
 
-opencode keeps its own copy and updates a branch install on startup and every 24 hours. The loader registers the skills of `work`, `writing` and `diagram` under their bare names, with `${CLAUDE_SKILL_DIR}` expanded and the `work:` style prefixes dropped, the graders as read-only subagents, a command for each skill that takes arguments (`/handover`, `/pr`, `/spawn`, `/grill`, `/diagram`, `/motion`), and the plugins' `bin/` folders on the shell PATH. Each plugin's `.opencode-plugin/plugin.json` lists the skills it leaves out, its commands and an optional server module (`work` runs the handover nudge from `opencode/nudge.ts`). `orchestrate` is left out, because it needs Claude Code's `ListAgents` and `SendMessage` and names Claude models. opencode runs plugins in its shared background service, so set `HANDOVER_PERCENT` there: `opencode service set env HANDOVER_PERCENT 60`.
+opencode keeps its own copy and updates a branch install on startup and every 24 hours. The loader registers the skills of `work`, `writing` and `diagram` under their bare names, with `${CLAUDE_SKILL_DIR}` expanded and the `work:` style prefixes dropped, the graders as read-only subagents, a command for each skill that takes arguments (`/handover`, `/pr`, `/spawn`, `/grill`, `/diagram`, `/motion`), and the plugins' `bin/` folders on the shell PATH. Each plugin's `.opencode-plugin/plugin.json` lists the skills it leaves out, its commands and an optional server module (`work` runs the handover nudge from `opencode/nudge.ts`). An agent named in the plugin option `omitInstructions` runs without the global instructions (`AGENTS.md` and the `instructions` files), like Claude Code's `omitClaudeMd`, because opencode drops unknown keys from agent files: `{ "package": "github:hhoikoo/agent-marketplace#main", "options": { "omitInstructions": ["cold-reader"] } }`. `orchestrate` is left out, because it needs Claude Code's `ListAgents` and `SendMessage` and names Claude models. opencode runs plugins in its shared background service, so set `HANDOVER_PERCENT` there: `opencode service set env HANDOVER_PERCENT 60`.
 
 Any agent supported by [`npx skills`](https://github.com/vercel-labs/skills) (skills only):
 
@@ -63,7 +63,7 @@ Installed this way, the skills run without the `work:` prefix (`/spawn`, `/hando
 .claude-plugin/marketplace.json     Claude Code catalog
 .agents/plugins/marketplace.json    Codex catalog (work only; agy has no catalog file, see Install)
 package.json                        opencode plugin package for the whole repo
-opencode/                           opencode loader (server.ts, loader.ts) and its tests
+opencode/                           opencode loader (server.ts, loader.ts, omit-instructions.ts) and its tests
 plugins/work/
   .claude-plugin/plugin.json        Claude Code manifest
   .codex-plugin/plugin.json         Codex manifest
