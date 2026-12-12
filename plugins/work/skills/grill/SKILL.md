@@ -20,7 +20,7 @@ Keep a list of every question asked so far with its answer, or "deferred" or "op
 
 Each round:
 
-1. **Discover.** Start one or two `general-purpose` subagents (`general` in opencode) to find open questions with fresh eyes, in parallel in one message when using two. Subagents cannot see this conversation, so each prompt holds:
+1. **Discover.** Start one or two `general-purpose` subagents to find open questions with fresh eyes, in parallel in one message when using two. Subagents cannot see this conversation, so each prompt holds:
    - the subject: the plan text, the file contents, or a faithful summary of the discussion;
    - the full list of questions and answers, marked as settled, with the instruction to find what it missed and leave those and their variants alone;
    - the request: return a list of `{ question, why it matters, recommended answer with reasoning, real alternatives }`, looking for unstated goals, hidden assumptions, alternatives rejected without comment, what breaks the plan, scope boundaries, edge cases, success criteria, and contradictions with earlier decisions.
