@@ -55,6 +55,23 @@ case "${out}" in *SUBSCRIPT_DY*) echo "ok   partial undo reports SUBSCRIPT_DY" ;
 "${lint}" --no-layout "${here}/sub-super.svg" >/dev/null 2>&1; check "a subscript then a superscript that resets passes" "$?" 0
 "${lint}" --no-layout "${here}/sub-ok.svg" >/dev/null 2>&1; check "reset subscripts and new lines pass" "$?" 0
 
+# The repo root package.json sets "type": "module", which makes a .js file ES module
+# syntax only. The checker is CommonJS, so it must be a .cjs file. Run it without
+# puppeteer: it must reach its own "puppeteer not found" error, not a module-syntax
+# crash. Run it from the repo checkout and from a copy outside any package.json,
+# the layout of the plugin cache.
+if command -v node >/dev/null 2>&1; then
+  checker="${here}/../skills/diagram/scripts/check-svg.cjs"
+  cache="$(mktemp -d)"
+  cp "${checker}" "${cache}/check-svg.cjs"
+  for where in "${checker}" "${cache}/check-svg.cjs"; do
+    out="$(cd "${cache}" && PUPPETEER_PATH=/nonexistent node "${where}" "${sample}" 2>&1)"; rc=$?
+    check "checker reaches its puppeteer lookup (${where##*/}, $([ "${where}" = "${checker}" ] && echo repo || echo cache))" "${rc}" 3
+    case "${out}" in *"puppeteer not found"*) echo "ok   checker reports a missing puppeteer, not a module crash" ;; *) echo "FAIL checker did not reach the puppeteer lookup: ${out}"; fail=1 ;; esac
+  done
+  rm -rf "${cache:?}"
+fi
+
 if node -e "process.exit(0)" 2>/dev/null && "${lint}" "${sample}" >/dev/null 2>&1; then
   out="$("${lint}" "${defect}" 2>&1)"; check "defect fails layout check" "$?" 1
   case "${out}" in *TEXT_OVERFLOW*) echo "ok   defect reports TEXT_OVERFLOW" ;; *) echo "FAIL defect does not report TEXT_OVERFLOW"; fail=1 ;; esac

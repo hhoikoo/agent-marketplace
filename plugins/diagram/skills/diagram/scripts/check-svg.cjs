@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * check-svg.js: geometric self-check for hand-authored SVG diagrams.
+ * check-svg.cjs: geometric self-check for hand-authored SVG diagrams.
  *
  * Loads the SVG *inlined into a page DOM*, lets Chrome do real text layout,
  * then measures every text node
@@ -26,7 +26,7 @@
  * Chromium binary.
  *
  * Usage:
- *   node check-svg.js <file.svg> [more.svg ...] [--min-font 11] [--pad 4]
+ *   node check-svg.cjs <file.svg> [more.svg ...] [--min-font 11] [--pad 4]
  *                     [--json] [--font-css <fonts.css>] [--css <page.css>]
  *                     [--png <out.png|dir>]
  *
@@ -556,7 +556,7 @@ function printResult(r) {
     opts = parseArgs(process.argv.slice(2));
   } catch (e) {
     console.error(`check-svg: ${e.message}`);
-    console.error('usage: node check-svg.js <file.svg> [...] [--min-font N] [--pad N] [--json] [--font-css fonts.css] [--css page.css] [--png out.png|dir]');
+    console.error('usage: node check-svg.cjs <file.svg> [...] [--min-font N] [--pad N] [--json] [--font-css fonts.css] [--css page.css] [--png out.png|dir]');
     process.exit(2);
   }
 

@@ -2,7 +2,7 @@
 # diagram-lint: run both SVG checks on one or more files.
 #   diagram-lint [--tokens tokens.json] [--canvas WIDTH] [--font-css fonts.css] <file.svg> [more.svg ...]
 # lint-svg.py checks the countable rules (palette, type, text budget, canvas).
-# check-svg.js measures real text layout in Chrome (overflow, overlap, clipping);
+# check-svg.cjs measures real text layout in Chrome (overflow, overlap, clipping);
 # it needs puppeteer, so use --no-layout to run the static lint alone.
 # Exit codes: 0 clean, 1 a finding failed, 2 bad usage, 3 only the layout check could not run.
 set -euo pipefail
@@ -13,7 +13,7 @@ usage() {
 usage: diagram-lint [--tokens tokens.json] [--canvas WIDTH] [--font-css fonts.css] [--no-layout] <file.svg> [more.svg ...]
 
 Run both SVG checks on each file: lint-svg.py (palette, type, text budget, canvas)
-and check-svg.js (text overflow, overlap and clipping, measured in Chrome).
+and check-svg.cjs (text overflow, overlap and clipping, measured in Chrome).
 
 options:
   --tokens FILE    design tokens JSON for the palette and type checks
@@ -46,7 +46,7 @@ status=0
 python3 "${scripts}/lint-svg.py" ${tokens[@]+"${tokens[@]}"} ${canvas[@]+"${canvas[@]}"} "${files[@]}" || status=1
 if [ "${layout}" = 1 ]; then
   rc=0
-  node "${scripts}/check-svg.js" ${fontcss[@]+"${fontcss[@]}"} "${files[@]}" || rc=$?
+  node "${scripts}/check-svg.cjs" ${fontcss[@]+"${fontcss[@]}"} "${files[@]}" || rc=$?
   case "${rc}" in
     0) ;;
     3) echo "diagram-lint: layout check did not run (puppeteer not found); static lint result stands. Install puppeteer or set PUPPETEER_PATH, or pass --no-layout." >&2
