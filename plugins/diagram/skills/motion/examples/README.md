@@ -18,7 +18,7 @@ Render each with `render.sh <theme.css>...` in its folder (base theme first). Th
 
 ## Stepped SVG figures
 
-These are figure scripts that write one SVG per step and merge them with the slide engine's `merge_steps.py` (set `SLIDE_ENGINE` to that checkout). The step SVGs are in each folder and the merged SVG is written to its `out/` folder.
+These are figure scripts that write one SVG per step and merge them with the slide engine's `merge_steps.py` (set `SLIDE_ENGINE` to that checkout). The step SVGs are in each folder (in `08-paged-kv/steps/` for that one) and the merged SVG is written to its `out/` folder.
 
 - `01-pipe/fig_pipe.py`: caption replacement plus a move; 12 cells slide together, then the stall boxes fade in, then the caption arrives. `style.css` holds the move stubs.
 - `02-cas/fig_cas.py`: choreographed moves over several steps; `DELAYS` staggers the start of each move.
