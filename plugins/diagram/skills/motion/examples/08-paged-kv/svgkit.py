@@ -96,7 +96,9 @@ class Fig:
             p = outdir / f"{name}{chr(97 + k)}.svg"
             p.write_text(self.build(k), encoding="utf-8")
             files.append(str(p))
-        out = outdir / f"{name}.svg"
+        merged = outdir.parent / "out"
+        merged.mkdir(parents=True, exist_ok=True)
+        out = merged / f"{name}.svg"
         subprocess.run([sys.executable, str(MERGE), str(out), *files], check=True)
         return out
 

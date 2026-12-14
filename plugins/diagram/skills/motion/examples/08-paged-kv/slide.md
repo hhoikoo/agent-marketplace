@@ -2,7 +2,7 @@
 
 ## Paged KV cache
 
-![](steps/pagedkv.svg)
+![](figures/pagedkv.svg)
 
 <p class="cap" data-at="4">N: tokens per page. 256 B: key and value of one token in one head. 1 KiB: 1024 B.</p>
 
