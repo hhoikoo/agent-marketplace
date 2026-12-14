@@ -380,6 +380,41 @@ for t in $g1 $g2 $rc2; do hc kill "$t" >/dev/null 2>&1; done
 rbi=$(hc run --bg --rm --no-parent --no-notify --outlive-parent --name tsp-rbidle --label work.role=relay -- env RELAY_POLL=1 RELAY_IDLE=3 "$skills/spawn/scripts/relay-notes.sh" | jq -r .address); echo "$rbi" >>"$made"
 check "relay: ends after RELAY_IDLE with no adopted child live (each poll walks every terminal, so allow time)" bash -c "for _ in \$(seq 1 90); do hc get '$rbi' --json 2>/dev/null | jq -e '.state == \"live\"' >/dev/null || exit 0; sleep 1; done; exit 1"
 hc kill "$rbr" >/dev/null 2>&1
+# ensure-relay.sh starts a relay when an adopted child is live and none is, so a relay lost to a core restart comes back.
+er=$skills/spawn/scripts/ensure-relay.sh
+for t in $(relays); do hc kill "$t" >/dev/null 2>&1; done
+check "ensure-relay: starts nothing when no adopted child is live" eq "$("$er" 2>&1)" ""
+ea=$(mk tsp-ea -- sleep 600)
+es=$(mk tsp-es -- sleep 600)
+ec=$(hc run --bg --keep --parent "$ea" --outlive-parent --label "work.parent=$es" --name tsp-ec -- sleep 600 | jq -r .address); echo "$ec" >>"$made"
+out=$("$er" 2>&1); er1=${out#started }; echo "$er1" >>"$made"
+check "ensure-relay: an adopted child with no relay live starts one" bash -c "[[ '$out' == 'started t'* ]] && hc get '$er1' --json | jq -e '.labels[\"work.role\"] == \"relay\" and .rm == true and .keep == false and (.argv | any(endswith(\"/relay-notes.sh\"))) and (.argv | any(startswith(\"RELAY_LOCK=\")))'"
+check "ensure-relay: a second call starts none while that relay is live" eq "$("$er" 2>&1)" ""
+waitgone() { for _ in $(seq 1 20); do [[ $(hc get "$1" --json 2>/dev/null | jq -r '.state // empty') == live ]] || return 0; sleep 0.5; done; return 1; }
+newrelay() { for _ in $(seq 1 40); do r=$(relays | grep -vxF -f <(printf '%s\n' "$@") | head -n1); [[ -n $r ]] && { echo "$r" >>"$made"; echo "$r"; return 0; }; sleep 0.5; done; return 1; }
+hc kill "$er1" >/dev/null 2>&1; waitgone "$er1"
+HC_TERMINAL_ID=$ec "$here/../bin/work-msg" parent -- hello >/dev/null 2>&1
+check "work-msg: a message from an adopted child starts a relay when none is live" newrelay "$er1"
+for t in $(relays); do hc kill "$t" >/dev/null 2>&1; waitgone "$t"; done
+
+hk=$(mk tsp-hk -- sh -c "echo '{\"session_id\":\"hk-1\"}' | '$hook'; exec sleep 600")
+check "hook: a session start starts a relay when an adopted child is live and none is" newrelay "$er1"
+for t in $(relays); do hc kill "$t" >/dev/null 2>&1; waitgone "$t"; done
+hc kill "$hk" >/dev/null 2>&1
+# A relay at its idle end takes the start lock and looks once more: a child adopted while it waits for the lock keeps it running.
+hc kill "$ec" >/dev/null 2>&1
+lk=$tmp/relay-lock && mkdir "$lk"
+rl=$(hc run --bg --rm --no-parent --no-notify --outlive-parent --name tsp-rlock --label work.role=relay -- env RELAY_POLL=1 RELAY_IDLE=1 RELAY_LOCK="$lk" RELAY_LOCK_WAIT=600 "$skills/spawn/scripts/relay-notes.sh" | jq -r .address); echo "$rl" >>"$made"
+sleep 10 # past its idle time, it now waits for the lock this test holds
+check "relay end: an idle relay waits for the start lock" bash -c "hc get '$rl' --json | jq -e '.state == \"live\"'"
+ec2=$(hc run --bg --keep --parent "$ea" --outlive-parent --label "work.parent=$es" --name tsp-ec2 -- sleep 600 | jq -r .address); echo "$ec2" >>"$made"
+rmdir "$lk"
+sleep 6
+check "relay end: a child adopted while it waited keeps it running as the relay" bash -c "hc get '$rl' --json | jq -e '.state == \"live\" and .labels[\"work.role\"] == \"relay\"'"
+check "relay end: the lock is released" test ! -e "$lk"
+hc kill "$ec2" >/dev/null 2>&1
+check "relay end: with no adopted child left it ends" waitgone "$rl"
+hc kill "$rl" >/dev/null 2>&1
 # A parent renames its child without a restart; the label is what the agents list and a successor read.
 "$skills/spawn/scripts/label-self.sh" --terminal "$pc2" renamed-again >/dev/null 2>&1
 check "label-self --terminal: renames another session's work.name" eq "$(label "$pc2" work.name)" renamed-again
