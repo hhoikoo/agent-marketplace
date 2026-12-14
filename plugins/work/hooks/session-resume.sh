@@ -5,6 +5,7 @@
 # Sessions nested inside this terminal's agent (claude -p from a tool call, a subagent's own
 # process) inherit $HC_TERMINAL_ID but must not overwrite the label: only the session whose
 # process has no Claude process among its ancestors writes it.
+# It also runs ensure-relay.sh in the background, so an adopted child's notes are relayed again after an hc core restart.
 # Input: the hook JSON on stdin (session_id). Output: none. Always exits 0 so it never blocks a start.
 set -uo pipefail
 [[ -n ${HC_TERMINAL_ID:-} ]] || exit 0
@@ -35,4 +36,7 @@ if [[ -n $tpl ]]; then
 fi
 cmd=${cmd:-claude}
 hc label "$HC_TERMINAL_ID" "work.resume=$cmd --resume $sid" >/dev/null 2>&1 || true
+# A session that starts or resumes after an hc core restart may be an adopted child, or the parent of one, with no note relay running; start one in the background.
+ensure=$(dirname "${BASH_SOURCE[0]}")/../skills/spawn/scripts/ensure-relay.sh
+[[ ! -x $ensure ]] || (nohup "$ensure" </dev/null >/dev/null 2>&1 &)
 exit 0

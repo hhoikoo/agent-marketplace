@@ -418,6 +418,10 @@ case $sub in
   -h | --help | help | "") usage ;;
 esac
 need_tools
+# A report or parent message comes from a child that may have been adopted; when an hc core restart ended the note relay, this starts it again (in the background, so the message is not held up).
+case $sub in
+  report | parent) ensure=$(dirname "$self_path")/../skills/spawn/scripts/ensure-relay.sh; [[ ! -x $ensure ]] || (nohup "$ensure" </dev/null >/dev/null 2>&1 &) ;;
+esac
 case $sub in
   report) cmd_report "$@" ;;
   parent) cmd_parent "$@" ;;
