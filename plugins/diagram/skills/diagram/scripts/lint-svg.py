@@ -8,7 +8,7 @@ paint-order trap, and step tags (data-at numbered 1, 2, 3 with no gaps, and no
 step styling in the figure's own <style>).
 
 Geometric questions that need real text layout (does this label fit its box?)
-belong to check-svg.js, not here.
+belong to check-svg.cjs, not here.
 
 Usage:
   python3 lint-svg.py [--tokens tokens.json] [--canvas WIDTH] <file.svg> [more.svg ...]
